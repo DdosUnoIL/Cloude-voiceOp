@@ -255,6 +255,18 @@ def say(text):
         speaking.clear()          # dopo che parlo NON si apre la finestra: serve sempre «Claude» (altrimenti il mio eco entra come tuo messaggio)
 
 
+def user_has_floor():
+    """L'utente sta dicendo una frase che è (o potrebbe ancora essere) per Claude."""
+    return bool(LIVE.get("in_speech") and (LIVE.get("valid") or not LIVE.get("checked")))
+
+
+def wait_for_user(limit=20.0):
+    """Non parlare sopra chi sta parlando: la sua frase andrebbe persa. ponytail: tetto fisso, per non restare muti."""
+    end = time.time() + limit
+    while user_has_floor() and time.time() < end and not stop_flag.is_set():
+        time.sleep(0.1)
+
+
 def speaker_loop():
     while not stop_flag.is_set():
         files = sorted(p for p in vc.SPEAK_DIR.glob("*.txt"))
@@ -264,6 +276,7 @@ def speaker_loop():
             finally:
                 p.unlink(missing_ok=True)
             if text:
+                wait_for_user()
                 log(f"PARLA: {text[:160]}")
                 global previewing
                 previewing = p.name.endswith(".preview.txt")
