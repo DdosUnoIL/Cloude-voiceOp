@@ -90,5 +90,8 @@
     "Claude, ich möchte verstehen, wie der fünfte Schritt der Analyse funktioniert.",
     "Wie viele Fehler bleiben übrig, nachdem die Duplikate aus dem Bericht entfernt wurden?",
     "Gib mir eine Zusammenfassung des Teststands und sag mir, was ich prüfen soll."
-  ]
+  ],
+  "copy": "Kopieren",
+  "copied": "Kopiert",
+  "speed": "TEMPO"
 }

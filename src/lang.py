@@ -33,6 +33,19 @@ def _number(n, code):
     return str(n)
 
 
+def segments(text, least=25):
+    """Pezzi brevi (frasi e incisi) da leggere uno alla volta: tra l'uno e l'altro si possono cambiare voce e velocità.
+    I pezzi più corti di `least` caratteri si uniscono al successivo, per non spezzare la cadenza."""
+    out, buf = [], ""
+    for part in re.split(r"(?<=[.!?;:,،؟])\s+|(?<=[。！？；：，、])", text):
+        if part.strip():
+            buf = f"{buf} {part.strip()}".strip()
+            if len(buf) >= least:
+                out.append(buf)
+                buf = ""
+    return out + [buf] if buf else out
+
+
 def norm(s, code="it"):
     """Parole confrontabili: minuscole, senza punteggiatura né segni vocalici (arabo, ebraico); il cinese un carattere per parola."""
     s = "".join(c for c in s.lower() if unicodedata.category(c) != "Mn")

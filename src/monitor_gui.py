@@ -141,6 +141,10 @@ class App:
         self.hist.tag_configure("ts_claude", foreground=MUTED, font=(FONT, 8), lmargin1=4, lmargin2=4, spacing1=8)
         self.hist.tag_configure("ts_discarded", foreground="#475068", font=(FONT, 8), lmargin1=36, lmargin2=36, spacing1=8)
         self.hist.tag_configure("ts_note", foreground=MUTED, font=(FONT, 8), lmargin1=4, lmargin2=4, spacing1=8)
+        self.hist.tag_configure("copy", foreground="#8fa8ff", underline=True)
+        self.hist.tag_bind("copy", "<Enter>", lambda e: self.hist.config(cursor="hand2"))
+        self.hist.tag_bind("copy", "<Leave>", lambda e: self.hist.config(cursor="arrow"))
+        self.copies = 0
         self.conv_pos = 0
         self.load_history()
 
@@ -164,7 +168,7 @@ class App:
             if v["engine"] == cur["engine"] and v["voice"] == cur["voice"]:
                 self.vbox.current(i)
         self.vbox.grid(row=0, column=1, sticky="we", pady=10)
-        self.vbox.bind("<<ComboboxSelected>>", lambda e: self.pick_voice(test=True))
+        self.vbox.bind("<<ComboboxSelected>>", lambda e: self.pick_voice())       # la prova parte solo col pulsante
         Btn(bar, t["try"], lambda: self.pick_voice(test=True)).grid(row=0, column=2, padx=(8, 0), pady=10)
         Btn(bar, t["clear"], self.clear_history).grid(row=0, column=3, padx=(6, 0), pady=10)
         self.power = Btn(bar, t["on_btn"], self.toggle_power)
@@ -172,10 +176,24 @@ class App:
         self.narr = tk.BooleanVar(value=self.read_narr())
         tk.Checkbutton(bar, text=t["narrate"], variable=self.narr, command=self.save_narr, fg=MUTED, bg=CARD,
                        selectcolor=CARD2, activebackground=CARD, activeforeground=TXT, font=(FONT, 9),
-                       bd=0, highlightthickness=0).grid(row=1, column=0, columnspan=3, sticky="w", padx=10, pady=(0, 10))
-        self.lbox = ttk.Combobox(bar, state="readonly", style="V.TCombobox", width=10, values=[x["name"] for x in LANGS.values()])
+                       bd=0, highlightthickness=0).grid(row=2, column=0, columnspan=5, sticky="w", padx=10, pady=(0, 10))
+        row = tk.Frame(bar, bg=CARD)                       # velocità e lingua, una accanto all'altra
+        row.grid(row=1, column=0, columnspan=5, sticky="we", padx=12, pady=(0, 8))
+        row.columnconfigure(1, weight=1)
+        tk.Label(row, text=t["speed"], font=(FONT, 8, "bold"), fg=MUTED, bg=CARD).grid(row=0, column=0, padx=(0, 6))
+        self.speed_bar = tk.Scale(row, from_=-100, to=100, orient="horizontal", showvalue=False, bg=self.COLORS["talk"],
+                                  activebackground="#d9b3ff", troughcolor=CARD2, highlightthickness=0, bd=0, sliderlength=18, width=10)
+        self.speed_bar.set(vc.slider_from_speed(vc.cfg()["voice_speed"]))
+        self.speed_bar.grid(row=0, column=1, sticky="we")
+        one = tk.Label(row, text="▲ 1×", font=(FONT, 8), fg=MUTED, bg=CARD, pady=0, padx=10, cursor="hand2")   # centro: clic = velocità normale
+        one.grid(row=1, column=1)
+        one.bind("<Button-1>", lambda e: (self.speed_bar.set(0), self.pick_speed()))
+        self.speed_bar.bind("<ButtonRelease-1>", lambda e: self.pick_speed())
+        self.speed_bar.bind("<KeyRelease>", lambda e: self.pick_speed())
+        self.speed_bar.bind("<Double-Button-1>", lambda e: (self.speed_bar.set(0), self.pick_speed()))     # doppio clic: torna normale
+        self.lbox = ttk.Combobox(row, state="readonly", style="V.TCombobox", width=10, values=[x["name"] for x in LANGS.values()])
         self.lbox.set(t["name"])
-        self.lbox.grid(row=1, column=3, columnspan=2, sticky="e", padx=(0, 12), pady=(0, 10))
+        self.lbox.grid(row=0, column=2, sticky="e", padx=(12, 0))
         self.lbox.bind("<<ComboboxSelected>>", lambda e: self.pick_language())
 
         root.bind("<Configure>", self.on_resize)
@@ -188,6 +206,13 @@ class App:
         self.n = 0
         self.lang_proc = None
         self.tick()
+
+    def pick_speed(self):
+        """Salva la velocità: il ponte la applica dal prossimo pezzo di frase, anche a messaggio in corso."""
+        pos = int(self.speed_bar.get())
+        if vc.speed_from_slider(pos) == round(float(vc.cfg()["voice_speed"]), 3):
+            return
+        vc.set_speed(pos)
 
     def pick_language(self):
         """Cambia lingua: voice.ps1 scarica le voci e riavvia il ponte; quando ha finito la finestra si ridisegna (vedi tick)."""
@@ -233,7 +258,7 @@ class App:
         vc.set_choice(v["engine"], v["voice"])          # il ponte la rilegge a ogni frase: vale subito
         if test and bridge_pid():
             nome = v["label"].split(" — ")[0]
-            vc.enqueue_speech(self.t["test_voice"].format(nome), dedupe_s=0)
+            vc.enqueue_speech(self.t["test_voice"].format(nome), dedupe_s=0, preview=True)
 
     # ---- persistenza geometria ----
     def load_geom(self):
@@ -276,6 +301,28 @@ class App:
         self.hist.insert("1.0", f" {e.get('text', '')} \n", kind)
         head = f"{labels[kind]}  ·  {ts}\n" if labels[kind] else f"{ts}\n"
         self.hist.insert("1.0", head, "ts_" + kind)
+        self.copies += 1
+        tag, text = f"copy{self.copies}", e.get("text", "")
+        self.hist.insert("1.end", "   ", "ts_" + kind)          # «Copia» in coda alla riga dell'ora
+        self.hist.insert("1.end", self.t["copy"], ("ts_" + kind, "copy", tag))
+        self.hist.tag_bind(tag, "<Button-1>", lambda ev, x=text, g=tag: self.copy(x, g))
+        self.hist.config(state="disabled")
+
+    def copy(self, text, tag):
+        """Mette la frase negli appunti; la scritta diventa «Copiato» per un attimo."""
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self.root.update()
+        self.relabel(tag, self.t["copied"])
+        self.root.after(1200, lambda: self.relabel(tag, self.t["copy"]))
+
+    def relabel(self, tag, label):
+        span = self.hist.tag_ranges(tag)
+        if not span:            # cronologia svuotata nel frattempo
+            return
+        tags = self.hist.tag_names(span[0])
+        self.hist.config(state="normal")
+        self.hist.replace(span[0], span[1], label, tags)
         self.hist.config(state="disabled")
 
     def load_history(self, keep=400):

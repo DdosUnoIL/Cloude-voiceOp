@@ -1,6 +1,6 @@
 [English](SPECIFICATIONS.md) · **Italiano**
 
-# Specifiche — Voice Operator 1.1.0
+# Specifiche — Voice Operator 1.2.0
 
 ## Scopo
 

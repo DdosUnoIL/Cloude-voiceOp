@@ -113,5 +113,8 @@
     "it/it_IT/paola/medium/it_IT-paola-medium",
     "it/it_IT/riccardo/x_low/it_IT-riccardo-x_low"
   ],
-  "aliases": []
+  "aliases": [],
+  "copy": "Copia",
+  "copied": "Copiato",
+  "speed": "VELOCITÀ"
 }

@@ -137,12 +137,13 @@ def get_engine(ch):
 def synth(text, ch):
     """Genera (audio int16, frequenza) a pezzi, una frase alla volta, con la voce scelta nel menu."""
     eng = get_engine(ch)
+    speed = float(vc.cfg()["voice_speed"])          # riletta a ogni frase: il cursore della finestra vale subito
     if ch["engine"] == "piper":
-        for chunk in eng.synthesize(text, syn_cfg):
+        for chunk in eng.synthesize(text, SynthesisConfig(length_scale=speed)):
             yield chunk.audio_int16_array, chunk.sample_rate
         return
     for sent in [s for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]:
-        s, sr = eng.create(sent, voice=ch["voice"], speed=1.0 / float(C["voice_speed"]), lang=T["kokoro_lang"])
+        s, sr = eng.create(sent, voice=ch["voice"], speed=1.0 / speed, lang=T["kokoro_lang"])
         yield (np.clip(s, -1, 1) * 32767).astype(np.int16), sr
 reinit_req = threading.Event()    # il thread vocale chiede di riavviare PortAudio (dispositivo comparso dopo l'avvio)
 reinit_done = threading.Event()
@@ -172,10 +173,16 @@ def resolve_output():
         if idx is None:
             raise RuntimeError(f"Uscita predefinita di Windows '{name}' non trovata in PortAudio")
     return idx, name
-syn_cfg = SynthesisConfig(length_scale=float(C["voice_speed"]))
 
 
 stop_play = threading.Event()
+previewing = False                          # sto leggendo una prova di voce: una più nuova la interrompe
+
+
+def superseded():
+    return previewing and any(vc.SPEAK_DIR.glob("*.preview.txt"))
+
+
 spk_mode = False                            # vero quando parlo dalle casse (non dalle cuffie)
 
 
@@ -202,7 +209,9 @@ def play(arr, srate, out_idx):
 
     with sd.OutputStream(samplerate=srate, device=out_idx, channels=1, dtype="int16", latency="low",
                          callback=cb, finished_callback=done.set):
-        done.wait()
+        while not done.wait(0.1):
+            if superseded():
+                stop_play.set()
 
 
 def say(text):
@@ -219,10 +228,18 @@ def say(text):
     log(f"Uscita: {out_name} (interruzione {'attiva' if barge_active else 'spenta'})")
     speaking.set()
     try:
-        ch = vc.get_choice()                                    # la voce si cambia dal menu, senza riavviare
-        log(f"Voce: {ch['engine']} / {ch['voice']}")
-        for arr, srate in synth(text, ch):
-            if interrupt.is_set():
+        def pieces():                                           # voce e velocità si rileggono a ogni pezzo di frase
+            last = None
+            for part in lang.segments(text):
+                ch = vc.get_choice()
+                now = (ch["engine"], ch["voice"], vc.cfg()["voice_speed"])
+                if now != last:
+                    log(f"Voce: {now[0]} / {now[1]} / durata x{now[2]}")
+                    last = now
+                yield from synth(part, ch)
+
+        for arr, srate in pieces():
+            if interrupt.is_set() or superseded():
                 break
             fl = max(1, int(srate * 0.05))          # inviluppo reale del volume (blocchi da 50 ms) per l'onda della finestra
             LIVE["out_env"] = [round(float(min(1.0, np.sqrt(np.mean(arr[i:i + fl].astype(np.float32) ** 2)) / 9000.0)), 3)
@@ -248,6 +265,8 @@ def speaker_loop():
                 p.unlink(missing_ok=True)
             if text:
                 log(f"PARLA: {text[:160]}")
+                global previewing
+                previewing = p.name.endswith(".preview.txt")
                 talking.set()
                 set_status("speaking")
                 try:

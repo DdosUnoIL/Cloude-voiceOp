@@ -24,6 +24,10 @@ The **active** chat is the one in the foreground in VS Code; if you are looking 
 
 Open it from the desktop icon or ask "apri la finestra della voce". It shows the state, the volume wave, the history (newest on top) and the active chat. There you can pick the language and a voice, test it, turn voice on and off, and enable "Racconta cosa faccio" (spoken narration of what Claude is doing). Closing the window does not turn voice off.
 
+- **Copy**: next to the time of each sentence, puts it on the clipboard.
+- **Speed**: slider next to the language; centre is normal, left slower, right faster. Click **▲ 1×** to return to the centre.
+- Voice and speed can change while a message is being read, from the next phrase on. Use **Test** to hear a voice.
+
 ## Direct commands
 
 `scripts\voice.ps1 status | start | stop | restart | lang <code> | gui | devices | say "text"`
@@ -46,7 +50,7 @@ File `%LOCALAPPDATA%\VoiceOperator\config.json`. Write only the keys you want to
 | `language` | Windows language | `it en es fr de pt ru zh ar he`; change it with `voice.ps1 lang <code>`, which also downloads the voices |
 | `wake_words` | `claude` and variants | wake words |
 | `conversation_window_s` | `25` | seconds you can talk without the wake word |
-| `voice_speed` | `1.0` | higher = slower |
+| `voice_speed` | `1.0` | higher = slower; the window slider writes it |
 | `barge_in` | `auto` | interrupt by voice |
 | `silence_end_s` | `0.9` | pause that ends a sentence |
 | `ack_phrases` | 4 phrases | spoken acknowledgement; `[]` = none |

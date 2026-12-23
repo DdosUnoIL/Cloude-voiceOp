@@ -90,5 +90,8 @@
     "Claude, quiero entender cómo funciona el quinto paso del proceso de análisis.",
     "¿Cuántos errores quedan después de eliminar los duplicados del informe?",
     "Dame un resumen del estado de las pruebas y dime qué debo revisar."
-  ]
+  ],
+  "copy": "Copiar",
+  "copied": "Copiado",
+  "speed": "VELOCIDAD"
 }

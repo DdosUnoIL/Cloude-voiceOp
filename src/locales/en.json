@@ -108,5 +108,8 @@
     "en/en_US/lessac/medium/en_US-lessac-medium",
     "en/en_US/ryan/medium/en_US-ryan-medium"
   ],
-  "aliases": []
+  "aliases": [],
+  "copy": "Copy",
+  "copied": "Copied",
+  "speed": "SPEED"
 }

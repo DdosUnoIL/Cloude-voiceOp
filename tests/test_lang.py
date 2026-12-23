@@ -52,4 +52,18 @@ try:
     raise AssertionError("lingua sconosciuta accettata")
 except SystemExit:
     pass
+assert vc.speed_from_slider(0) == 1.0 and vc.speed_from_slider(-100) > 1.5 and vc.speed_from_slider(100) < 0.7
+for pos in (-100, -40, 0, 40, 100):
+    assert abs(vc.slider_from_speed(vc.speed_from_slider(pos)) - pos) <= 1, pos
+vc.set_speed(-50)
+assert vc.cfg()["voice_speed"] > 1.2 and vc.cfg()["language"] == "he"
+vc.ensure_dirs()
+vc.enqueue_speech("risposta", dedupe_s=0)
+for n in range(5):
+    vc.enqueue_speech(f"prova {n}", dedupe_s=0, preview=True)
+queued = sorted(p.read_text(encoding="utf-8") for p in vc.SPEAK_DIR.glob("*.txt"))
+assert queued == ["prova 4", "risposta"], queued
+assert lang.segments("Ciao. Ho cambiato il file bridge.py alla riga 1.5, poi ho riavviato. Fine.") == [
+    "Ciao. Ho cambiato il file bridge.py alla riga 1.5,", "poi ho riavviato. Fine."]
+assert lang.segments("好的。" * 3, least=4) == ["好的。 好的。", "好的。"] and lang.segments("ok") == ["ok"]
 print("OK")

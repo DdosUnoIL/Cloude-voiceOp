@@ -90,5 +90,8 @@
     "Claude, je voudrais comprendre comment fonctionne la cinquième étape de l'analyse.",
     "Combien d'erreurs restent après la suppression des doublons dans le rapport ?",
     "Donne-moi un résumé de l'état des tests et dis-moi ce que je dois vérifier."
-  ]
+  ],
+  "copy": "Copier",
+  "copied": "Copié",
+  "speed": "VITESSE"
 }

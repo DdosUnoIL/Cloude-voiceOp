@@ -90,5 +90,8 @@
     "Claude, quero entender como funciona a quinta etapa da análise.",
     "Quantos erros restam depois de remover os duplicados do relatório?",
     "Faz um resumo do estado dos testes e diz o que devo verificar."
-  ]
+  ],
+  "copy": "Copiar",
+  "copied": "Copiado",
+  "speed": "VELOCIDADE"
 }

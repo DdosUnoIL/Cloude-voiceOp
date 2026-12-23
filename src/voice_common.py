@@ -125,7 +125,7 @@ def pid_alive(pid):
         k.CloseHandle(h)
 
 
-def enqueue_speech(text, dedupe_s=90):   # dedupe_s=0: parla sempre (es. pulsante Prova)
+def enqueue_speech(text, dedupe_s=90, preview=False):   # dedupe_s=0: parla sempre; preview: prova di voce, conta solo l'ultima
     """Accoda `text` alla voce. Lo stesso testo entro `dedupe_s` secondi parla UNA volta sola
     (aggancio Stop e comando `say` possono scattare entrambi per la stessa risposta)."""
     import hashlib
@@ -144,7 +144,10 @@ def enqueue_speech(text, dedupe_s=90):   # dedupe_s=0: parla sempre (es. pulsant
     RUN.mkdir(exist_ok=True)
     SPEAK_DIR.mkdir(exist_ok=True)
     mark.write_text(json.dumps({"sha1": h, "ts": _t.time()}), encoding="utf-8")
-    tmp = SPEAK_DIR / f"{_t.time_ns()}.tmp"
+    if preview:
+        for old in SPEAK_DIR.glob("*.preview.txt"):
+            old.unlink(missing_ok=True)
+    tmp = SPEAK_DIR / f"{_t.time_ns()}{'.preview' if preview else ''}.tmp"
     tmp.write_text(text, encoding="utf-8")
     tmp.rename(tmp.with_suffix(".txt"))
     return True
@@ -220,6 +223,23 @@ def get_choice():
 def set_choice(engine, voice):
     RUN.mkdir(exist_ok=True)
     CHOICE.write_text(json.dumps({"engine": engine, "voice": voice}), encoding="utf-8")
+
+
+# cursore della finestra: -100 (lento) .. 0 (normale) .. +100 (veloce). voice_speed è la DURATA: >1 = più lento
+def speed_from_slider(pos):
+    return round(2 ** (-pos * 0.007), 3)
+
+
+def slider_from_speed(speed):
+    import math
+    return max(-100, min(100, round(-math.log2(float(speed)) / 0.007)))
+
+
+def set_speed(pos):
+    user = _user_cfg()
+    user["voice_speed"] = speed_from_slider(pos)
+    HOME.mkdir(parents=True, exist_ok=True)
+    (HOME / "config.json").write_text(json.dumps(user, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def ensure_dirs():
