@@ -22,11 +22,11 @@ The **active** chat is the one in the foreground in VS Code; if you are looking 
 
 ## Voice Operator window
 
-Open it from the desktop icon or ask "apri la finestra della voce". It shows the state, the volume wave, the history (newest on top) and the active chat. There you can pick the language and a voice, test it, turn voice on and off, and enable "Racconta cosa faccio" (spoken narration of what Claude is doing). Closing the window does not turn voice off.
+Open it from the desktop icon or ask "apri la finestra della voce". It shows the state, the active chat and a sphere of light that moves with the volume: green when it hears you, violet when Claude speaks. **▸ History** opens the sentences (newest on top) and the window grows; closing it makes the window small again, and each of the two sizes is remembered. **☰ Settings** holds voice, test, speed, language, narration (spoken account of what Claude is doing), clear history and turn on/off. Closing the window does not turn voice off.
 
 - **Copy**: next to the time of each sentence, puts it on the clipboard.
-- **Speed**: slider next to the language; centre is normal, left slower, right faster. Click **▲ 1×** to return to the centre.
-- Voice and speed can change while a message is being read, from the next phrase on. Use **Test** to hear a voice.
+- **Speed**: ☰ Settings → Speed opens a slider; centre is normal, left slower, right faster. Click **▲ 1×** to return to the centre.
+- Voice and speed can change while a message is being read, from the next phrase on. Use **☰ Settings → Test** to hear a voice.
 
 ## Direct commands
 

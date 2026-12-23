@@ -20,11 +20,11 @@ La chat **attiva** è quella in primo piano in VS Code; se stai guardando altro,
 
 ## Finestra Voice Operator
 
-Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra lo stato, l'onda del volume, la cronologia (più recente in alto), la chat attiva. Da qui scegli lingua e voce, la provi, accendi e spegni, attivi "Racconta cosa faccio". Chiudere la finestra non spegne la voce.
+Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra lo stato, la chat attiva e una sfera di luce che si muove con il volume: verde quando ascolta te, viola quando parla Claude. **▸ Cronologia** apre le frasi (più recente in alto) e la finestra si allarga; richiudendola torna piccola, e ciascuna delle due misure viene ricordata. In **☰ Impostazioni** ci sono voce, prova, velocità, lingua, «Racconta cosa faccio», pulisci e accendi/spegni. Chiudere la finestra non spegne la voce.
 
 - **Copia**: accanto all'ora di ogni frase, la mette negli appunti.
-- **Velocità**: cursore accanto alla lingua; al centro è normale, a sinistra più lenta, a destra più veloce. Un clic su **▲ 1×** torna al centro.
-- Voce e velocità cambiano anche a messaggio in corso, dal pezzo di frase successivo. La voce si prova col pulsante **Prova**.
+- **Velocità**: ☰ Impostazioni → Velocità apre un cursore; al centro è normale, a sinistra più lenta, a destra più veloce. Un clic su **▲ 1×** torna al centro.
+- Voce e velocità cambiano anche a messaggio in corso, dal pezzo di frase successivo. La voce si prova con **☰ Impostazioni → Prova**.
 
 ## Comandi diretti
 

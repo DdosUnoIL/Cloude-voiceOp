@@ -91,6 +91,8 @@
     "Quantos erros restam depois de remover os duplicados do relatório?",
     "Faz um resumo do estado dos testes e diz o que devo verificar."
   ],
+  "history": "Histórico",
+  "settings": "Definições",
   "copy": "Copiar",
   "copied": "Copiado",
   "speed": "VELOCIDADE"

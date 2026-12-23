@@ -91,6 +91,8 @@
     "Combien d'erreurs restent après la suppression des doublons dans le rapport ?",
     "Donne-moi un résumé de l'état des tests et dis-moi ce que je dois vérifier."
   ],
+  "history": "Historique",
+  "settings": "Réglages",
   "copy": "Copier",
   "copied": "Copié",
   "speed": "VITESSE"

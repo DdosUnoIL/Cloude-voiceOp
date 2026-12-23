@@ -124,8 +124,8 @@ def compose(window, chat, caption):
         for i, line in enumerate(lines):
             d.text((74, y + 8 + i * 24), line, font=f, fill=colour)
         y += hh + 12
-    window.thumbnail((592, 556))
-    img.paste(window, (648 + (592 - window.width) // 2, 84))
+    window = window.resize((592, round(window.height * 592 / window.width)), Image.LANCZOS)
+    img.paste(window, (648, 84 + (556 - window.height) // 2))
     f = font(24, bold=True)
     d.text(((W - d.textlength(caption, font=f)) / 2, 654), caption, font=f, fill="#c58bff")
     note = "Scripted demo: real app window, simulated conversation, synthetic voices"
@@ -148,7 +148,6 @@ def main():
     ctypes.windll.shcore.SetProcessDpiAwareness(0)
     root = tk.Tk()
     gui.App(root)
-    root.geometry("592x556+40+40")
 
     def state(**kw):
         d = {"ts": time.time(), "window_until": 0, "level": 0.0, "in_speech": False, **kw}

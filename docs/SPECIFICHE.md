@@ -55,6 +55,7 @@ Un solo processo (`bridge.py`) gestisce ingresso e uscita audio, così sa quando
 | `src/watch_inbox.py` | consegna le frasi alla sessione |
 | `src/typer.py` | digita la frase nella chat in primo piano |
 | `src/monitor_gui.py` | finestra |
+| `src/orb.py` | la sfera disegnata nella finestra (numpy) |
 | `src/speak_cli.py`, `selftest.py` | prova voce, autotest |
 
 ## Dati per utente

@@ -55,6 +55,7 @@ A single process (`bridge.py`) handles audio input and output, so it knows when 
 | `src/watch_inbox.py` | delivers sentences to the session |
 | `src/typer.py` | types the sentence into the foreground chat |
 | `src/monitor_gui.py` | window |
+| `src/orb.py` | the sphere drawn in the window (numpy) |
 | `src/speak_cli.py`, `selftest.py` | voice test, self-test |
 
 ## Per-user data

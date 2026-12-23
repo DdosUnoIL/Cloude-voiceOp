@@ -91,6 +91,8 @@
     "Wie viele Fehler bleiben übrig, nachdem die Duplikate aus dem Bericht entfernt wurden?",
     "Gib mir eine Zusammenfassung des Teststands und sag mir, was ich prüfen soll."
   ],
+  "history": "Verlauf",
+  "settings": "Einstellungen",
   "copy": "Kopieren",
   "copied": "Kopiert",
   "speed": "TEMPO"

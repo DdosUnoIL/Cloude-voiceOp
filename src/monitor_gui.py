@@ -1,6 +1,6 @@
 """Voice Operator — finestra sul desktop: la voce è accesa? sta captando la tua voce? Claude sta parlando?
 
-Legge run/live.json (scritto dal ponte ~5 volte al secondo) e disegna un'ONDA sinusoidale:
+Legge run/live.json (scritto dal ponte ~5 volte al secondo) e disegna una SFERA di luce (orb.py):
   - tua voce: l'ampiezza segue il volume del microfono;
   - Claude parla: l'ampiezza segue il volume REALE dell'audio che sta riproducendo (inviluppo a blocchi da 50 ms).
 Solo libreria standard (tkinter). Ridimensionabile; posizione e misura si ricordano.
@@ -13,16 +13,18 @@ import subprocess
 import sys
 import time
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font as tkfont
 
+import orb
 import voice_common as vc
 from lang import LANGS
 
 PS1 = vc.CODE.parent / "scripts" / "voice.ps1"
 GUI_PID = vc.RUN / "gui.pid"
 GEOM = vc.RUN / "gui.geom"
+SECTIONS = vc.RUN / "gui.sections.json"
+SIZES = vc.RUN / "gui.sizes.json"
 NO_WIN = 0x08000000  # CREATE_NO_WINDOW
-WAVE_H = 104          # altezza fissa dell'onda in pixel
 
 BG, CARD, CARD2 = "#07090f", "#0e1220", "#161b2e"
 TXT, MUTED, LINE = "#eef1fb", "#8791b0", "#222a44"
@@ -58,25 +60,56 @@ def mix(c1, c2, t):
     return "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def default_geometry(sw, sh):
-    """Misura standard scelta dall'operatore (1001x807), ridotta se lo schermo è più piccolo; in alto a destra."""
-    w, h = min(1001, sw - 40), min(807, sh - 120)     # 120 = barra del titolo, barra di Windows e margine
+# Misure scelte dall'operatore: piccola con la cronologia chiusa, grande quando è aperta.
+SIZES_DEFAULT = {"compact": (397, 312), "full": (1001, 807)}
+
+
+def fit_size(w, h, sw, sh):
+    """La misura, ridotta se lo schermo è più piccolo."""
+    return min(w, sw - 40), min(h, sh - 120)            # 120 = barra del titolo, barra di Windows e margine
+
+
+def default_geometry(sw, sh, size=SIZES_DEFAULT["compact"]):
+    """Prima apertura: in alto a destra."""
+    w, h = fit_size(*size, sw, sh)
     return f"{w}x{h}+{max(0, sw - w - 30)}+40"
 
 
-class Btn(tk.Label):
-    """Pulsante piatto con effetto al passaggio del mouse."""
+def read_sections():
+    try:
+        saved = json.loads(SECTIONS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        saved = {}
+    return {k: bool(saved.get(k)) for k in ("history",)}
 
-    def __init__(self, master, text, command, bg=CARD2, hover="#272d44", fg=TXT, width=None):
-        super().__init__(master, text=text, bg=bg, fg=fg, font=(FONT, 9, "bold"), padx=14, pady=6, cursor="hand2", width=width)
-        self._bg, self._hover = bg, hover
-        self.bind("<Button-1>", lambda e: command())
-        self.bind("<Enter>", lambda e: self.config(bg=self._hover))
-        self.bind("<Leave>", lambda e: self.config(bg=self._bg))
 
-    def recolor(self, bg, hover):
-        self._bg, self._hover = bg, hover
-        self.config(bg=bg)
+def dark_title(window):
+    """Barra del titolo e menu scuri, come il resto della finestra (Windows 10/11; dove non si può restano chiari)."""
+    try:
+        from ctypes import byref, c_int, c_void_p, windll
+        window.update_idletasks()
+        windll.user32.GetAncestor.restype = c_void_p
+        hwnd = c_void_p(windll.user32.GetAncestor(c_void_p(window.winfo_id()), 2))
+        for attr, value in ((20, 1), (35, int(BG[5:7] + BG[3:5] + BG[1:3], 16))):    # modo scuro; colore della barra (BGR)
+            windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, byref(c_int(value)), 4)
+        windll.uxtheme[135](2)                                                     # menu scuri
+    except (OSError, AttributeError):
+        pass
+
+
+def fit_line(text, width, measure, sizes=(10, 9, 8, 7)):
+    """Testo e corpo perché `text` stia su una riga larga `width` pixel: prima rimpicciolisce, poi abbrevia nel mezzo.
+    `measure(testo, corpo)` dà la larghezza in pixel."""
+    for size in sizes:
+        if measure(text, size) <= width:
+            return text, size
+    size, keep = sizes[-1], len(text)
+    while keep > 1:
+        keep -= 1
+        short = text[:(keep + 1) // 2].rstrip() + "…" + text[len(text) - keep // 2:].lstrip()
+        if measure(short, size) <= width:
+            return short, size
+    return "…", size
 
 
 class App:
@@ -87,46 +120,52 @@ class App:
         self.root = root
         root.title("Voice Operator")
         root.attributes("-topmost", True)
-        root.minsize(380, 380)
+        root.minsize(300, 300)
         root.configure(bg=BG)
         sw = root.winfo_screenwidth()
-        root.geometry(self.load_geom() or default_geometry(sw, root.winfo_screenheight()))
+        self.place_window(sw)
         root.columnconfigure(0, weight=1)
-        root.rowconfigure(2, weight=1)          # lo spazio in più va alla cronologia, MAI all'onda
         root.protocol("WM_DELETE_WINDOW", self.close)
 
         # --- intestazione: pallino + stato + sottotitolo ---
         head = tk.Frame(root, bg=BG)
-        head.grid(row=0, column=0, sticky="we", padx=16, pady=(14, 6))
+        head.grid(row=0, column=0, sticky="we", padx=16, pady=(6, 2))
         head.columnconfigure(1, weight=1)
-        self.dot = tk.Canvas(head, width=34, height=34, bg=BG, highlightthickness=0)
-        self.dot.grid(row=0, column=0, rowspan=3, padx=(0, 12))
-        self.ring = self.dot.create_oval(1, 1, 33, 33, fill="", outline=mix(BG, self.COLORS["off"], 0.35), width=2)
-        self.glow = self.dot.create_oval(6, 6, 28, 28, fill=mix(BG, self.COLORS["off"], 0.25), outline="")
-        self.oval = self.dot.create_oval(11, 11, 23, 23, fill=self.COLORS["off"], outline="")
-        tk.Label(head, text="V O I C E   O P E R A T O R", font=(FONT, 8, "bold"), fg=MUTED, bg=BG, anchor="w").grid(row=0, column=1, sticky="we")
+        self.dot = tk.Canvas(head, width=24, height=24, bg=BG, highlightthickness=0)
+        self.dot.grid(row=0, column=0, rowspan=3, padx=(0, 8))
+        self.ring = self.dot.create_oval(1, 1, 23, 23, fill="", outline=mix(BG, self.COLORS["off"], 0.35), width=1)
+        self.glow = self.dot.create_oval(4, 4, 20, 20, fill=mix(BG, self.COLORS["off"], 0.25), outline="")
+        self.oval = self.dot.create_oval(8, 8, 16, 16, fill=self.COLORS["off"], outline="")
+        small = dict(bg=BG, anchor="w", bd=0, pady=0)
+        tk.Label(head, text="V O I C E   O P E R A T O R", font=(FONT, 7, "bold"), fg=MUTED, **small).grid(row=0, column=1, sticky="we")
         t = self.t = vc.tr()
-        self.state = tk.Label(head, text=t["off"].upper(), font=(FONT, 15, "bold"), fg=TXT, bg=BG, anchor="w")
+        self.state = tk.Label(head, text=t["off"].upper(), font=(FONT, 13, "bold"), fg=TXT, **small)
         self.state.grid(row=1, column=1, sticky="we")
-        self.win = tk.Label(head, text="", font=(FONT, 9), fg=MUTED, bg=BG, anchor="w")
+        self.win = tk.Label(head, text="", font=(FONT, 8), fg=MUTED, **small)
         self.win.grid(row=2, column=1, sticky="we")
-        # chat attiva (quella che riceve i messaggi vocali) in alto a destra: controllo diretto
-        self.chat_lbl = tk.Label(head, text=t["active_chat"], font=(FONT, 8, "bold"), fg=MUTED, bg=BG, anchor="e")
-        self.chat_lbl.grid(row=0, column=2, sticky="e", padx=(12, 0))
-        self.chat_name = tk.Label(head, text="—", font=(FONT, 12, "bold"), fg=TXT, bg=BG, anchor="e", justify="right", wraplength=240)
-        self.chat_name.grid(row=1, column=2, rowspan=2, sticky="ne", padx=(12, 0))
+        # chat attiva (quella che riceve i messaggi vocali), sotto, su una riga sola
+        chat = tk.Frame(head, bg=BG)
+        chat.grid(row=3, column=0, columnspan=2, sticky="we", pady=(3, 0))
+        tk.Label(chat, text=t["active_chat"], font=(FONT, 8, "bold"), fg=MUTED, **small).pack(side="left", padx=(0, 6))
+        self.chat_name = tk.Label(chat, text="—", font=(FONT, 10, "bold"), fg=TXT, width=1, **small)   # width=1: un titolo lungo si taglia, non allarga
+        self.chat_name.pack(side="left", fill="x", expand=True)
+        self.chat_text = "—"
+        self.chat_font = tkfont.Font(family=FONT, weight="bold")
+        self.chat_name.bind("<Configure>", lambda e: self.show_chat())
         self._chat_sid, self._chat_title, self._chat_t = None, "", 0.0
 
-        # --- onda in una scheda ---
+        # --- sfera di luce in una scheda ---
         card = tk.Frame(root, bg=CARD, highlightbackground=LINE, highlightthickness=1)
         card.grid(row=1, column=0, sticky="we", padx=16, pady=6)
         card.columnconfigure(0, weight=1)
-        self.wave = tk.Canvas(card, height=WAVE_H, bg=CARD, highlightthickness=0)   # altezza FISSA, cresce solo in larghezza
-        self.wave.grid(row=0, column=0, sticky="we", padx=2, pady=2)
+        card.rowconfigure(0, weight=1)
+        self.wave = tk.Canvas(card, height=260, bg=CARD, highlightthickness=0)       # l'altezza segue la finestra (on_resize)
+        self.wave.grid(row=0, column=0, sticky="nswe", padx=2, pady=2)
+        self.card = card
 
         # --- cronologia a «fumetti» (la più recente in alto) ---
         hf = tk.Frame(root, bg=BG)
-        hf.grid(row=2, column=0, sticky="nswe", padx=16, pady=(6, 6))
+        hf.grid(row=3, column=0, sticky="nswe", padx=16, pady=(0, 6))
         hf.rowconfigure(0, weight=1)
         hf.columnconfigure(0, weight=1)
         self.hist = tk.Text(hf, bg=BG, fg=TXT, font=(FONT, 10), wrap="word", height=4, relief="flat", bd=0,
@@ -154,54 +193,15 @@ class App:
         self.conv_pos = 0
         self.load_history()
 
-        # --- barra comandi ---
-        bar = tk.Frame(root, bg=CARD, highlightbackground=LINE, highlightthickness=1)
-        bar.grid(row=3, column=0, sticky="we", padx=16, pady=(4, 14))
-        bar.columnconfigure(1, weight=1)
-        tk.Label(bar, text=t["voice"], font=(FONT, 8, "bold"), fg=MUTED, bg=CARD).grid(row=0, column=0, padx=(12, 6), pady=10)
-        style = ttk.Style(root)
-        style.theme_use("clam")
-        style.configure("V.TCombobox", fieldbackground=CARD2, background=CARD2, foreground=TXT, arrowcolor=TXT,
-                        bordercolor=LINE, lightcolor=CARD2, darkcolor=CARD2, selectbackground=CARD2, selectforeground=TXT)
-        style.map("V.TCombobox", fieldbackground=[("readonly", CARD2)], foreground=[("readonly", TXT)])
-        root.option_add("*TCombobox*Listbox.background", CARD2)
-        root.option_add("*TCombobox*Listbox.foreground", TXT)
-        root.option_add("*TCombobox*Listbox.selectBackground", "#33405f")
-        self.voices = vc.list_voices()
-        cur = vc.get_choice()
-        self.vbox = ttk.Combobox(bar, state="readonly", style="V.TCombobox", values=[v["label"] for v in self.voices])
-        for i, v in enumerate(self.voices):
-            if v["engine"] == cur["engine"] and v["voice"] == cur["voice"]:
-                self.vbox.current(i)
-        self.vbox.grid(row=0, column=1, sticky="we", pady=10)
-        self.vbox.bind("<<ComboboxSelected>>", lambda e: self.pick_voice())       # la prova parte solo col pulsante
-        Btn(bar, t["try"], lambda: self.pick_voice(test=True)).grid(row=0, column=2, padx=(8, 0), pady=10)
-        Btn(bar, t["clear"], self.clear_history).grid(row=0, column=3, padx=(6, 0), pady=10)
-        self.power = Btn(bar, t["on_btn"], self.toggle_power)
-        self.power.grid(row=0, column=4, padx=(6, 12), pady=10)
-        self.narr = tk.BooleanVar(value=self.read_narr())
-        tk.Checkbutton(bar, text=t["narrate"], variable=self.narr, command=self.save_narr, fg=MUTED, bg=CARD,
-                       selectcolor=CARD2, activebackground=CARD, activeforeground=TXT, font=(FONT, 9),
-                       bd=0, highlightthickness=0).grid(row=2, column=0, columnspan=5, sticky="w", padx=10, pady=(0, 10))
-        row = tk.Frame(bar, bg=CARD)                       # velocità e lingua, una accanto all'altra
-        row.grid(row=1, column=0, columnspan=5, sticky="we", padx=12, pady=(0, 8))
-        row.columnconfigure(1, weight=1)
-        tk.Label(row, text=t["speed"], font=(FONT, 8, "bold"), fg=MUTED, bg=CARD).grid(row=0, column=0, padx=(0, 6))
-        self.speed_bar = tk.Scale(row, from_=-100, to=100, orient="horizontal", showvalue=False, bg=self.COLORS["talk"],
-                                  activebackground="#d9b3ff", troughcolor=CARD2, highlightthickness=0, bd=0, sliderlength=18, width=10)
-        self.speed_bar.set(vc.slider_from_speed(vc.cfg()["voice_speed"]))
-        self.speed_bar.grid(row=0, column=1, sticky="we")
-        one = tk.Label(row, text="▲ 1×", font=(FONT, 8), fg=MUTED, bg=CARD, pady=0, padx=10, cursor="hand2")   # centro: clic = velocità normale
-        one.grid(row=1, column=1)
-        one.bind("<Button-1>", lambda e: (self.speed_bar.set(0), self.pick_speed()))
-        self.speed_bar.bind("<ButtonRelease-1>", lambda e: self.pick_speed())
-        self.speed_bar.bind("<KeyRelease>", lambda e: self.pick_speed())
-        self.speed_bar.bind("<Double-Button-1>", lambda e: (self.speed_bar.set(0), self.pick_speed()))     # doppio clic: torna normale
-        self.lbox = ttk.Combobox(row, state="readonly", style="V.TCombobox", width=10, values=[x["name"] for x in LANGS.values()])
-        self.lbox.set(t["name"])
-        self.lbox.grid(row=0, column=2, sticky="e", padx=(12, 0))
-        self.lbox.bind("<<ComboboxSelected>>", lambda e: self.pick_language())
+        self.build_menu()
 
+        # --- la cronologia si apre con la freccetta (all'inizio chiusa) ---
+        self.sections = {}
+        head_lbl = tk.Label(root, font=(FONT, 9, "bold"), fg=MUTED, bg=BG, anchor="w", cursor="hand2")
+        head_lbl.grid(row=2, column=0, sticky="w", padx=16, pady=(2, 8))
+        head_lbl.bind("<Button-1>", lambda e: self.toggle("history"))
+        self.sections["history"] = (head_lbl, hf)
+        self.layout()
         root.bind("<Configure>", self.on_resize)
         self.greet = bool(vc.cfg().get("welcome_message"))   # saluto di benvenuto, una volta per apertura della finestra
         self.phase = 0.0
@@ -213,6 +213,109 @@ class App:
         self.lang_proc = None
         self.tick()
 
+    def build_menu(self):
+        """Le impostazioni stanno nel menu «☰», in basso a destra."""
+        t = self.t
+        dark = dict(tearoff=False, bg=CARD, fg=TXT, activebackground=CARD2, activeforeground=TXT, selectcolor=TXT,
+                    disabledforeground=MUTED, activeborderwidth=0, bd=0, font=(FONT, 10))
+        self.menu = m = tk.Menu(self.root, **dark)
+        opener = tk.Label(self.root, text="☰  " + t["settings"], font=(FONT, 9, "bold"), fg=MUTED, bg=BG, cursor="hand2")
+        opener.grid(row=2, column=0, sticky="e", padx=16, pady=(2, 8))
+        opener.bind("<Button-1>", lambda e: m.tk_popup(e.x_root, e.y_root))
+        self.voices = vc.list_voices()
+        cur = vc.get_choice()
+        self.voice_var = tk.IntVar(value=next((i for i, v in enumerate(self.voices)
+                                               if v["engine"] == cur["engine"] and v["voice"] == cur["voice"]), -1))
+        voices = tk.Menu(m, **dark)
+        for i, v in enumerate(self.voices):
+            voices.add_radiobutton(label=v["label"], value=i, variable=self.voice_var, command=self.pick_voice)   # la prova parte solo da «Prova»
+        m.add_cascade(label=t["voice"].capitalize(), menu=voices)
+        m.add_command(label=t["try"], command=lambda: self.pick_voice(test=True))
+        m.add_command(label=t["speed"].capitalize() + "…", command=self.speed_window)
+        self.lang_var = tk.StringVar(value=vc.cfg()["language"])
+        langs = tk.Menu(m, **dark)
+        for code, x in LANGS.items():
+            langs.add_radiobutton(label=x["name"], value=code, variable=self.lang_var, command=self.pick_language)
+        m.add_cascade(label=t["name"], menu=langs)
+        self.lang_index = m.index("end")
+        self.narr = tk.BooleanVar(value=self.read_narr())
+        m.add_checkbutton(label=t["narrate"], variable=self.narr, command=self.save_narr)
+        m.add_separator()
+        m.add_command(label=t["clear"], command=self.clear_history)
+        m.add_command(label=t["on_btn"], command=self.toggle_power)
+        self.power_index = m.index("end")
+        self.speed_win = None
+        dark_title(self.root)
+
+    def speed_window(self):
+        """Il cursore della velocità, in una finestrella (in un menu non ci sta)."""
+        if self.speed_win and self.speed_win.winfo_exists():
+            return self.speed_win.lift()
+        self.speed_win = w = tk.Toplevel(self.root, bg=CARD)
+        w.title(self.t["speed"].capitalize())
+        w.resizable(False, False)
+        dark_title(w)
+        w.attributes("-topmost", True)
+        w.geometry(f"+{self.root.winfo_rootx() + 40}+{self.root.winfo_rooty() + 80}")
+        self.speed_bar = tk.Scale(w, from_=-100, to=100, orient="horizontal", showvalue=False, length=320, bg=self.COLORS["talk"],
+                                  activebackground="#d9b3ff", troughcolor=CARD2, highlightthickness=0, bd=0, sliderlength=18, width=10)
+        self.speed_bar.set(vc.slider_from_speed(vc.cfg()["voice_speed"]))
+        self.speed_bar.pack(padx=16, pady=(16, 2))
+        one = tk.Label(w, text="▲ 1×", font=(FONT, 8), fg=MUTED, bg=CARD, padx=10, cursor="hand2")   # centro: clic = velocità normale
+        one.pack(pady=(0, 10))
+        one.bind("<Button-1>", lambda e: (self.speed_bar.set(0), self.pick_speed()))
+        self.speed_bar.bind("<ButtonRelease-1>", lambda e: self.pick_speed())
+        self.speed_bar.bind("<KeyRelease>", lambda e: self.pick_speed())
+        self.speed_bar.bind("<Double-Button-1>", lambda e: (self.speed_bar.set(0), self.pick_speed()))     # doppio clic: torna normale
+
+    def mode(self):
+        return "full" if any(self.open.values()) else "compact"
+
+    def place_window(self, sw):
+        """Misura secondo le sezioni aperte, posizione dall'ultima volta."""
+        self.open = read_sections()
+        try:
+            saved = json.loads(SIZES.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        self.sizes = {**SIZES_DEFAULT, **saved}
+        sh = self.root.winfo_screenheight()
+        where = (self.load_geom() or "").partition("+")[2]
+        w, h = fit_size(*self.sizes[self.mode()], sw, sh)
+        self.root.geometry(f"{w}x{h}+{where}" if where else default_geometry(sw, sh, (w, h)))
+
+    def save_size(self):
+        """Ricorda la misura attuale per lo stato attuale (piccola o grande) e la posizione."""
+        if self.root.state() == "normal":              # ingrandita o ridotta a icona: non è una misura scelta
+            self.sizes[self.mode()] = (self.root.winfo_width(), self.root.winfo_height())
+            SIZES.write_text(json.dumps(self.sizes), encoding="utf-8")
+            GEOM.write_text(self.root.geometry(), encoding="utf-8")
+
+    def toggle(self, key):
+        self.save_size()
+        old = self.mode()
+        self.open[key] = not self.open[key]
+        SECTIONS.write_text(json.dumps(self.open), encoding="utf-8")
+        self.layout()
+        if self.mode() != old and self.root.state() == "normal":
+            w, h = fit_size(*self.sizes[self.mode()], self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+            self.root.geometry(f"{w}x{h}")
+
+    def layout(self):
+        """Mostra o nasconde le sezioni; lo spazio in più va alla cronologia se è aperta, altrimenti alla sfera."""
+        for key, (head_lbl, body) in self.sections.items():
+            head_lbl.config(text=("▾  " if self.open[key] else "▸  ") + self.t[key])
+            body.grid() if self.open[key] else body.grid_remove()
+        hist = self.open["history"]
+        self.root.rowconfigure(1, weight=0 if hist else 1)
+        self.root.rowconfigure(3, weight=1 if hist else 0)
+        self.card.grid_configure(sticky="we" if hist else "nswe")
+        self.fit_wave(self.root.winfo_height())
+
+    def fit_wave(self, height):
+        """Con la cronologia aperta la sfera ha un'altezza fissa (40% della finestra); chiusa, riempie lo spazio libero."""
+        self.wave.config(height=max(120, min(380, int(height * 0.40))) if self.open["history"] else 120)
+
     def pick_speed(self):
         """Salva la velocità: il ponte la applica dal prossimo pezzo di frase, anche a messaggio in corso."""
         pos = int(self.speed_bar.get())
@@ -222,13 +325,14 @@ class App:
 
     def pick_language(self):
         """Cambia lingua: voice.ps1 scarica le voci e riavvia il ponte; quando ha finito la finestra si ridisegna (vedi tick)."""
-        code = list(LANGS)[self.lbox.current()]
+        code = self.lang_var.get()
         if code != vc.cfg()["language"] and not self.lang_proc:
             self.lang_proc = ctl("lang", code)
-            self.lbox.config(state="disabled")
+            self.menu.entryconfig(self.lang_index, state="disabled")
 
     def rebuild(self):
         self.lang_proc = None
+        self.save_size()
         for w in self.root.winfo_children():
             w.destroy()
         App(self.root)
@@ -257,7 +361,7 @@ class App:
         (vc.RUN / "narration.json").write_text(json.dumps({"on": bool(self.narr.get())}), encoding="utf-8")
 
     def pick_voice(self, test=False):
-        i = self.vbox.current()
+        i = self.voice_var.get()
         if i < 0:
             return
         v = self.voices[i]
@@ -275,16 +379,17 @@ class App:
 
     def close(self):
         try:
-            GEOM.write_text(self.root.geometry(), encoding="utf-8")
+            self.save_size()
         finally:
             self.root.destroy()
 
     def on_resize(self, e):
         if e.widget is not self.root:
             return
-        w = max(380, e.width)
+        w = max(300, e.width)
+        self.fit_wave(e.height)
         self.hist.config(font=(FONT, max(10, min(16, w // 40))))
-        self.state.config(font=(FONT, max(13, min(22, w // 26)), "bold"))
+        self.state.config(font=(FONT, max(13, min(15, w // 36)), "bold"))
 
     def set_state(self, key, text):
         col = self.COLORS[key]
@@ -367,15 +472,27 @@ class App:
         sid = vc.active_session()
         reg = vc.sessions_load()
         if not sid or sid not in reg:
-            self.chat_name.config(text=self.t["no_chat"], fg="#ffa24a")
+            self.show_chat(self.t["no_chat"], "#ffa24a")
             self._chat_sid = None
             return
         if sid != self._chat_sid or time.time() - self._chat_t > 5:      # il titolo si rilegge solo ogni 5 s (legge la trascrizione)
             title = vc.session_title(reg[sid].get("transcript", "")) or "Claude Code"
             folder = os.path.basename(str(reg[sid].get("cwd", "")).rstrip("\\/"))
-            self._chat_title = f"{title}\n{folder}" if folder else title
+            self._chat_title = f"{title}  ·  {folder}" if folder else title
             self._chat_sid, self._chat_t = sid, time.time()
-        self.chat_name.config(text=self._chat_title, fg=self.color)
+        self.show_chat(self._chat_title, self.color)
+
+    def show_chat(self, text=None, colour=None):
+        if text is not None:
+            self.chat_text = text
+        if colour:
+            self.chat_name.config(fg=colour)
+        def measure(value, size):
+            self.chat_font.config(size=size)
+            return self.chat_font.measure(value)
+        width = self.chat_name.winfo_width() - 4
+        short, size = fit_line(self.chat_text, width if width > 20 else 10_000, measure)
+        self.chat_name.config(text=short, font=(FONT, size, "bold"))
 
     # ---- lettura stato (ogni ~150 ms) ----
     def refresh(self):
@@ -385,11 +502,9 @@ class App:
         target = 0.0
         self.win.config(text="")
         self.speed = 0.25
-        self.power.config(text=t["off_btn"] if pid else t["on_btn"])
-        if pid:
-            self.power.recolor("#3a1d22", "#4d252b")
-        else:
-            self.power.recolor("#16382a", "#1d4a37")
+        label = t["off_btn"] if pid else t["on_btn"]
+        if self.menu.entrycget(self.power_index, "label") != label:      # ritoccare un menu aperto lo fa lampeggiare
+            self.menu.entryconfig(self.power_index, label=label)
         if pid is None:
             self.set_state("off", t["off"])
             self.win.config(text=t["off_hint"])
@@ -439,41 +554,17 @@ class App:
         self.target = target
         self.update_chat()
 
-    # ---- animazione dell'onda (ogni ~50 ms) ----
+    # ---- animazione della sfera (ogni ~50 ms) ----
     def draw(self):
         c = self.wave
-        w, h = max(50, c.winfo_width()), WAVE_H
-        cyc = max(1.0, w / 300.0)                  # più larga la finestra, più oscillazioni: la forma resta uguale
-        self.amp += (getattr(self, "target", 0.0) ** 0.6 - self.amp) * 0.45     # radice: anche i suoni deboli si vedono
+        w, h = max(50, c.winfo_width()), max(50, c.winfo_height())
+        self.amp += (getattr(self, "target", 0.0) ** 0.6 - self.amp) * 0.35     # radice: anche i suoni deboli si vedono
         self.phase += self.speed
+        self.tint = mix(getattr(self, "tint", self.color), self.color, 0.25)    # il colore dello stato sfuma, non scatta
+        size = min(w, h, 300)                  # oltre 300 il calcolo pesa troppo
+        self.image = tk.PhotoImage(data=orb.frame(size, self.amp, self.phase, self.tint, CARD), format="PPM")
         c.delete("all")
-        mid = h / 2
-        for i in range(8):                                   # sfondo sfumato: si accende dal basso nel colore dello stato
-            c.create_rectangle(0, h * i / 8, w, h * (i + 1) / 8 + 1, fill=mix(CARD, self.color, 0.015 + 0.075 * (i / 7) ** 2), outline="")
-        for gx in range(0, w, 40):                           # griglia sottile
-            c.create_line(gx, 0, gx, h, fill=mix(CARD, LINE, 0.55))
-        c.create_line(0, mid, w, mid, fill=LINE)
-        nb = max(24, w // 9)                                 # equalizzatore specchiato dietro l'onda
-        step = w / nb
-        for i in range(nb):
-            t = i / nb
-            env = math.sin(math.pi * t) ** 1.2
-            v = abs(math.sin(i * 0.55 + self.phase * 1.3) * math.cos(i * 0.23 - self.phase * 0.7))
-            bh = 1.5 + self.amp * env * (mid - 8) * (0.25 + 0.75 * v)
-            col = mix(mix(CARD, self.color, 0.55), "#ffffff", 0.25 * t * self.amp)
-            x = i * step + step / 2
-            c.create_line(x, mid - bh, x, mid + bh, fill=col, width=max(2, int(step * 0.55)), capstyle="round")
-        # alone (linee larghe e scure sotto) + onde nitide sopra
-        layers = ((2.0, 0.0, 9, mix(CARD, self.color, 0.14)), (2.0, 0.0, 5, mix(CARD, self.color, 0.32)),
-                  (2.0, 0.0, 3, self.color), (3.1, 1.7, 2, mix(CARD, self.color, 0.65)), (1.3, 3.1, 1, "#ffffff"))
-        for k, (f, ph, wd, col) in enumerate(layers):
-            pts = []
-            for x in range(0, w + 1, 4):
-                t = x / w
-                env = math.sin(math.pi * t) ** 1.5                          # onda che si spegne ai bordi
-                y = mid - self.amp * env * (mid - 6) * math.sin(2 * math.pi * f * cyc * t + self.phase * (1 + 0.3 * (k % 3)) + ph)
-                pts += [x, y]
-            c.create_line(*pts, fill=col, width=wd, smooth=True)
+        c.create_image(w // 2, h // 2, image=self.image)
 
     def tick(self):
         if self.lang_proc and self.lang_proc.poll() is not None:
