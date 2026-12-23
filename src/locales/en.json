@@ -1,0 +1,112 @@
+{
+  "name": "English",
+  "cfg": {
+    "wake_words": [
+      "claude",
+      "claud",
+      "clod",
+      "klaud",
+      "cloud",
+      "clawed",
+      "operator"
+    ],
+    "voice_model": "en_US-lessac-medium.onnx",
+    "ack_phrases": [
+      "Got it.",
+      "Okay, thinking.",
+      "Understood.",
+      "Right away."
+    ],
+    "welcome_message": "Hello, welcome to Voice Operator. We can start working together.",
+    "phantoms": [
+      "thank you",
+      "thank you very much",
+      "thanks",
+      "thanks for watching",
+      "thank you for watching",
+      "bye",
+      "bye bye",
+      "you",
+      "okay",
+      "ok",
+      "see you next time",
+      "please subscribe",
+      "subtitles by the amara org community",
+      "amara org",
+      "mm",
+      "hmm",
+      "uh"
+    ],
+    "prompt_hint": "Technical conversation in English between a developer and their assistant Claude, about code, files, tests, errors, plugins."
+  },
+  "wake_mid": [
+    "claude",
+    "claud",
+    "klaud"
+  ],
+  "kokoro_lang": "en-us",
+  "kokoro_voices": [
+    [
+      "af_heart",
+      "Heart"
+    ],
+    [
+      "am_michael",
+      "Michael"
+    ]
+  ],
+  "interrupted": "(you interrupted: the rest was not said)",
+  "n_read": "Reading file {}.",
+  "n_edit": "Editing file {}.",
+  "n_write": "Writing file {}.",
+  "n_grep": "Searching the code.",
+  "n_glob": "Looking for files.",
+  "n_cmd": "Running a command",
+  "n_agent": "Starting an agent: {}.",
+  "n_agent_plain": "Starting an agent.",
+  "n_web": "Searching the web.",
+  "n_skill": "Using skill {}.",
+  "dot": " dot ",
+  "monitor_msg": "VOICE IS ON but the Monitor for THIS chat is not running. Before answering start the Monitor (load the tool with ToolSearch select:Monitor if needed) with command: {cmd} , timeout_ms: 1800000, description: \"user voice (active chat)\". Do not ask for confirmation. On the line [voce-sistema] SCADENZA start it again. The [voce#N] lines are sentences spoken by the user. Add the 🔊 paragraph in {name} to your answers, as the voce skill describes.",
+  "off": "Off",
+  "off_hint": "Voice is off — press Turn on",
+  "stuck": "Not responding",
+  "stuck_hint": "Updating...",
+  "loading": "Starting",
+  "loading_hint": "Loading the recognition model...",
+  "talk": "Claude is speaking",
+  "talk_barge": "Speak to interrupt",
+  "talk_nobarge": "Microphone paused while I speak",
+  "think": "Transcribing",
+  "check": "Checking",
+  "hear": "I am listening to you",
+  "ignored": "Ignored",
+  "ignored_hint": "Start with «Claude»",
+  "checking": "Listening...",
+  "checking_hint": "Checking for «Claude»",
+  "listening": "Listening",
+  "window_open": "Conversation open: no need to say «Claude» ({} s)",
+  "say_wake": "Start your sentence with «Claude»",
+  "active_chat": "ACTIVE CHAT",
+  "no_chat": "no linked chat",
+  "voice": "VOICE",
+  "try": "Test",
+  "clear": "Clear",
+  "on_btn": "Turn on",
+  "off_btn": "Turn off",
+  "narrate": "Narrate what I do",
+  "you": "You",
+  "discarded": "Discarded (no «Claude»)",
+  "test_voice": "Hi, I am {}. This is my voice. Do you like it?",
+  "natural": "more natural",
+  "selftest": [
+    "Claude, I would like to understand how step five of the scanning pipeline works.",
+    "How many errors are left after removing the duplicates from the report?",
+    "Give me a summary of the test status and tell me what I should check."
+  ],
+  "voices": [
+    "en/en_US/lessac/medium/en_US-lessac-medium",
+    "en/en_US/ryan/medium/en_US-ryan-medium"
+  ],
+  "aliases": []
+}

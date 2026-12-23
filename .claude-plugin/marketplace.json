@@ -6,7 +6,7 @@
     {
       "name": "voice-operator",
       "source": "./",
-      "description": "Parla con Claude Code a voce, tutto in locale (Whisper + Piper/Kokoro). Windows."
+      "description": "Talk to Claude Code by voice, fully local (Whisper + Piper/Kokoro). 10 languages, including Hebrew and Arabic. Windows."
     }
   ]
 }

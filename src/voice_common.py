@@ -8,6 +8,8 @@ import json
 import os
 import pathlib
 
+from lang import LANGS
+
 CODE = pathlib.Path(__file__).resolve().parent
 HOME = pathlib.Path(os.environ.get("VOICE_OPERATOR_HOME")
                     or pathlib.Path(os.environ.get("LOCALAPPDATA") or pathlib.Path.home() / "AppData" / "Local") / "VoiceOperator")
@@ -21,9 +23,9 @@ STATUS = RUN / "status.json"
 CONV = RUN / "conversation.jsonl"  # cronologia completa (tu, Claude, scartate): la legge la finestra Voice Operator
 LIVE = RUN / "live.json"          # stato in tempo reale per la finestra Voice Operator
 
+# Le chiavi che dipendono dalla lingua (parole di attivazione, voce, frasi) stanno in lang.py.
 DEFAULT_CFG = {
-    # Parole di attivazione: la frase deve INIZIARE con una di queste (varianti tipiche di Whisper incluse).
-    "wake_words": ["claude", "clod", "clode", "klaud", "operatore", "cloud", "cloudpro", "closed", "claudio"],   # varianti con cui Whisper sente «Claude» (misurate nel log)
+    "language": "it",               # "it" | "en": si cambia con `voice.ps1 lang <codice>` o dal menu della finestra
     # Dopo un'attivazione (o dopo che Claude ha finito di parlare) si può continuare senza ridirla.
     "conversation_window_s": 25,
     "mic": "",                      # sottostringa del nome dispositivo; vuoto = predefinito di Windows
@@ -31,8 +33,6 @@ DEFAULT_CFG = {
     "whisper_model": "large-v3-turbo",
     "whisper_device": "cuda",       # "cuda" | "cpu" (nessun ripiego automatico: se fallisce lo dice)
     "whisper_compute": "float16",
-    "language": "it",
-    "voice_model": "it_IT-paola-medium.onnx",
     "voice_speed": 1.0,             # >1 = più lento (length_scale di Piper)
     # Barge-in: ascolta anche mentre Claude parla e lo interrompe. SOLO con cuffia chiusa (con gli altoparlanti si sentirebbe da solo).
     "barge_in": "auto",             # "auto" = attivo solo se l'uscita corrente è una cuffia; true/false = forzato
@@ -40,27 +40,58 @@ DEFAULT_CFG = {
     "max_no_speech_prob": 0.6,       # sopra: probabilmente non è parlato
     "min_avg_logprob": -1.0,         # sotto: Whisper non è sicuro di ciò che ha capito
     "prefix_check_s": 1.0,           # dopo quanti secondi di voce si controlla se c'è «Claude» (l'onda parte solo se valido)
-    "phantoms": ["grazie", "grazie a tutti", "grazie mille", "grazie a voi", "grazie per la visione", "ciao", "ciao a tutti", "a presto", "alla prossima", "buona visione", "sottotitoli", "sottotitoli creati dalla comunità amara org", "amara org", "iscriviti al canale", "ok", "mh", "mhm", "eh"],   # frasi che Whisper inventa su rumore/silenzio: mai trattate come tue
     "type_into_focus": True,     # se la chat col focus NON ha un ascolto attivo, digito io la frase (solo con «Claude» all'inizio; solo se la scheda attiva è una chat)
     "speaker_barge": True,      # casse: interrompi parlando sopra la mia voce (trascrivo il microfono e confronto con ciò che dico)
     "spk_min_rms": 0.01,
-    "ack_phrases": ["Ricevuto.", "Ok, ci penso.", "Capito.", "Subito."],   # detti appena arriva un tuo messaggio valido; lista vuota = nessuna conferma
-    "welcome_message": "Ciao, benvenuto in Voice Operator. Possiamo iniziare a lavorare insieme.",   # detto all'apertura della finestra; vuoto = nessun saluto
     "vad_threshold": 0.5,
     "silence_end_s": 0.9,           # pausa che chiude la frase
     "min_speech_s": 0.4,
     "max_speech_s": 30.0,
-    "prompt_hint": "Conversazione tecnica in italiano tra uno sviluppatore e il suo assistente Claude, "
-                   "su codice, file, test, errori, plugin.",
 }
 
 
-def cfg():
-    c = dict(DEFAULT_CFG)
+def _user_cfg():
     p = HOME / "config.json"
-    if p.exists():
-        c.update(json.loads(p.read_text(encoding="utf-8-sig")))   # tollera il BOM di Blocco note/PowerShell
-    return c
+    return json.loads(p.read_text(encoding="utf-8-sig")) if p.exists() else {}      # tollera il BOM di Blocco note/PowerShell
+
+
+def cfg():
+    user = _user_cfg()
+    lang = user.get("language", DEFAULT_CFG["language"])
+    return {**DEFAULT_CFG, **LANGS.get(lang, LANGS["en"])["cfg"], **user}
+
+
+def tr():
+    """Testi della lingua scelta."""
+    return LANGS.get(cfg()["language"], LANGS["en"])
+
+
+def download_voices(code):
+    import urllib.request
+    models = HOME / "models"
+    models.mkdir(parents=True, exist_ok=True)
+    for path in LANGS[code]["voices"]:
+        for suffix in (".onnx.json", ".onnx"):
+            out = models / (path.split("/")[-1] + suffix)
+            if not out.exists():
+                print(f"Downloading {out.name}", flush=True)
+                part = out.with_name(out.name + ".part")
+                urllib.request.urlretrieve(f"https://huggingface.co/rhasspy/piper-voices/resolve/main/{path}{suffix}", part)
+                part.replace(out)
+
+
+def set_language(code):
+    """Scarica le voci mancanti, poi scrive la lingua in config.json e toglie le personalizzazioni della lingua precedente."""
+    if code not in LANGS:
+        raise SystemExit(f"Unknown language '{code}'. Available: {', '.join(LANGS)}")
+    download_voices(code)
+    user = _user_cfg()
+    if user.get("language", DEFAULT_CFG["language"]) != code:
+        for k in LANGS[code]["cfg"]:
+            user.pop(k, None)
+    user["language"] = code
+    HOME.mkdir(parents=True, exist_ok=True)
+    (HOME / "config.json").write_text(json.dumps(user, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def add_cuda_dlls():
@@ -155,27 +186,26 @@ def conv_append(kind, text):
 
 
 CHOICE = RUN / "voice-choice.json"
-KOKORO_VOICES = [("if_sara", "Sara"), ("im_nicola", "Nicola")]
 
 
 def list_voices():
-    """Voci selezionabili dal menu: [{label, engine, voice}]. Piper = file .onnx in models/, Kokoro = voci italiane del modello."""
+    """Voci selezionabili dal menu, solo della lingua scelta: [{label, engine, voice}]."""
     out = []
-    for p in sorted((HOME / "models").glob("it_*.onnx")):
+    for p in sorted((HOME / "models").glob(f"{cfg()['language']}_*.onnx")):
         if p.with_suffix(".onnx.json").exists():
             nome = p.stem.split("-")[1].capitalize()
             q = p.stem.split("-")[-1]
             out.append({"label": f"{nome} — Piper ({q})", "engine": "piper", "voice": p.name})
     if (HOME / "models" / "kokoro-v1.0.onnx").exists():
-        for v, nome in KOKORO_VOICES:
-            out.append({"label": f"{nome} — Kokoro (più naturale)", "engine": "kokoro", "voice": v})
+        for v, nome in tr()["kokoro_voices"]:
+            out.append({"label": f"{nome} — Kokoro ({tr()['natural']})", "engine": "kokoro", "voice": v})
     return out
 
 
 def get_choice():
     try:
         d = json.loads(CHOICE.read_text(encoding="utf-8-sig"))
-        if d.get("engine") in ("piper", "kokoro") and d.get("voice"):
+        if any(v["engine"] == d.get("engine") and v["voice"] == d.get("voice") for v in list_voices()):   # scelta di un'altra lingua: ignorata
             return d
     except (OSError, ValueError):
         pass

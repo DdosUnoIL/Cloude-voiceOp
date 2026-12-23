@@ -7,7 +7,21 @@ Speech recognition (Whisper) and speech synthesis (Piper, Kokoro) run on your PC
 
 It is a plugin: install it once and it works in every project and repository you open.
 
-> **Language:** Voice Operator is built for **Italian**. The installed voices, the window, the spoken narration and the voice instructions given to Claude are in Italian. Recognition language can be changed in the configuration, but the rest stays Italian.
+Speaks and understands **10 languages**, including Hebrew and Arabic.
+
+## Languages
+
+| Code | Language | Voices | | Code | Language | Voices |
+|---|---|---|---|---|---|---|
+| `it` | Italian | 2 + 2 Kokoro | | `pt` | Portuguese | 1 |
+| `en` | English | 2 + 2 Kokoro | | `ru` | Russian | 2 |
+| `es` | Spanish | 2 | | `zh` | Chinese | 1 |
+| `fr` | French | 2 | | `ar` | Arabic | 1 |
+| `de` | German | 2 | | `he` | Hebrew | 1 |
+
+The language drives recognition, voice, wake word, narration, window and the language Claude speaks to you in. Setup picks your Windows language; change it from the menu in the window, by asking Claude, or with `voice.ps1 lang he`. Missing voices are downloaded on the first switch.
+
+The wake word is always "Claude", as pronounced in your language. Translations other than Italian and English have not been reviewed by native speakers: corrections are welcome (`src/locales/`).
 
 ## Requirements
 
@@ -36,7 +50,7 @@ Restart the session (or run `/reload-plugins`).
 
 ### 2. Environment and models (once)
 
-In a chat type **installa la voce** ("install the voice"): Claude asks for confirmation and runs the setup.
+In a chat type **installa la voce** ("install the voice", or ask in your language): Claude asks for confirmation and runs the setup.
 
 Or run it yourself:
 
@@ -45,7 +59,7 @@ git clone https://github.com/DdosUnoIL/Cloude-voiceOp
 powershell -ExecutionPolicy Bypass -File Cloude-voiceOp\scripts\setup.ps1
 ```
 
-Options: `-Cpu` (ignore the GPU), `-NoShortcut` (no desktop icon).
+Options: `-Lang <code>` (language, default: your Windows one), `-Cpu` (ignore the GPU), `-NoShortcut` (no desktop icon).
 
 ### 3. Try it
 
@@ -75,4 +89,4 @@ After an update that changes the packages, run `setup.ps1` again. To remove data
 
 ## Third-party components
 
-Models and packages are not included in the repository: the setup downloads them, each under its own license ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), [piper-tts](https://github.com/OHF-Voice/piper1-gpl) which is GPL, [Piper voices](https://huggingface.co/rhasspy/piper-voices), [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), [Silero VAD](https://github.com/snakers4/silero-vad)).
+Models and packages are not included in the repository: the setup downloads them, each under its own license ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), [piper-tts](https://github.com/OHF-Voice/piper1-gpl) which is GPL, [Piper voices](https://huggingface.co/rhasspy/piper-voices), [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), [Silero VAD](https://github.com/snakers4/silero-vad)). Some voices restrict commercial use: check their model cards.

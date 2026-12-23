@@ -13,9 +13,12 @@ import sys
 import threading
 import time
 
+import lang
 import voice_common as vc
 import typer
 
+for _s in (sys.stdout, sys.stderr):      # rediretti su file userebbero cp1252: arabo, ebraico o cinese farebbero cadere il ponte
+    _s.reconfigure(encoding="utf-8", errors="replace")
 vc.ensure_dirs()
 vc.add_cuda_dlls()
 import numpy as np  # noqa: E402
@@ -26,6 +29,7 @@ from piper import PiperVoice  # noqa: E402
 from piper.config import SynthesisConfig  # noqa: E402
 
 C = vc.cfg()
+T = vc.tr()
 SR = 16000
 speaking = threading.Event()      # vero mentre Claude parla: il microfono viene ignorato
 window_until = 0.0                # fino a quando si può parlare senza parola di attivazione
@@ -65,25 +69,8 @@ def write_live(state=None):
         pass
 
 
-_UN = "zero uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici sedici diciassette diciotto diciannove".split()
-_TENS = {2: "venti", 3: "trenta", 4: "quaranta", 5: "cinquanta", 6: "sessanta", 7: "settanta", 8: "ottanta", 9: "novanta"}
-
-
-def _num_it(n):
-    """Numero 0-99 in lettere (Whisper scrive «1, 2, 3», io dico «uno, due, tre»: vanno confrontati alla pari)."""
-    if n < 20:
-        return _UN[n]
-    t, u = divmod(n, 10)
-    base = _TENS[t]
-    if u == 0:
-        return base
-    if u in (1, 8):
-        base = base[:-1]
-    return base + ("tre" if u == 3 else _UN[u])
-
-
 def norm(s):
-    return [_num_it(int(w)) if w.isdigit() and int(w) < 100 else w for w in re.sub(r"[^\w\s]", " ", s.lower()).split()]
+    return lang.norm(s, C["language"])
 
 
 recent_spoken = collections.deque(maxlen=8)   # (istante, parole) di ciò che ho detto io: serve a riconoscere il mio stesso eco
@@ -119,23 +106,7 @@ def echo_like(text):
 
 
 def strip_wake(text):
-    """Ritorna (testo_senza_wake, trovato). Nelle prime 3 parole vale ogni variante di C["wake_words"] ("Claude, ...", "Ok Claude, ...").
-    Dopo la terza parola («... Claude, ...») valgono solo le varianti CHIARE: parole comuni come «operatore» o «closed» non attivano a metà frase."""
-    words = norm(text)
-    for i, w in enumerate(words[:3]):
-        if w in C["wake_words"]:
-            m = re.search(r"\b" + re.escape(w) + r"\b\W*", text, re.IGNORECASE)
-            rest = text[m.end():] if m else text
-            return rest.lstrip(" ,.:;!-"), True
-    for w in words[3:]:
-        if w in _WAKE_MID and w in C["wake_words"]:
-            m = re.search(r"\W*\b" + re.escape(w) + r"\b\W*", text, re.IGNORECASE)
-            if m:
-                return (text[:m.start()].rstrip() + " " + text[m.end():].lstrip(" ,.:;!-")).strip(), True
-    return text, False
-
-
-_WAKE_MID = ("claude", "clod", "clode", "klaud", "claudio")   # varianti non ambigue, valide in qualsiasi punto della frase
+    return lang.strip_wake(text, C["language"], C["wake_words"])
 
 
 # ---------------- uscita vocale ----------------
@@ -166,7 +137,7 @@ def synth(text, ch):
             yield chunk.audio_int16_array, chunk.sample_rate
         return
     for sent in [s for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]:
-        s, sr = eng.create(sent, voice=ch["voice"], speed=1.0 / float(C["voice_speed"]), lang="it")
+        s, sr = eng.create(sent, voice=ch["voice"], speed=1.0 / float(C["voice_speed"]), lang=T["kokoro_lang"])
         yield (np.clip(s, -1, 1) * 32767).astype(np.int16), sr
 reinit_req = threading.Event()    # il thread vocale chiede di riavviare PortAudio (dispositivo comparso dopo l'avvio)
 reinit_done = threading.Event()
@@ -278,7 +249,7 @@ def speaker_loop():
                     for q in vc.SPEAK_DIR.glob("*.txt"):
                         q.unlink(missing_ok=True)
                     log("INTERROTTO dall'operatore: scartata la coda vocale")
-                    vc.conv_append("note", "(interrotto da te: il resto non è stato detto)")
+                    vc.conv_append("note", T["interrupted"])
                     interrupt.clear()
                     break
                 set_status("listening")
@@ -496,8 +467,8 @@ if __name__ == "__main__":
             print(f"Già in esecuzione (pid {old})"); sys.exit(1)
     vc.PIDFILE.write_text(str(os.getpid()))
     threading.Thread(target=speaker_loop, daemon=True).start()
-    if (vc.HOME / "models" / "kokoro-v1.0.onnx").exists():          # precarico Kokoro in sottofondo: il cambio voce da menu è subito pronto
-        threading.Thread(target=lambda: get_engine({"engine": "kokoro", "voice": "if_sara"}), daemon=True).start()
+    if T["kokoro_voices"] and (vc.HOME / "models" / "kokoro-v1.0.onnx").exists():   # precarico Kokoro in sottofondo: il cambio voce da menu è subito pronto
+        threading.Thread(target=lambda: get_engine({"engine": "kokoro", "voice": T["kokoro_voices"][0][0]}), daemon=True).start()
     try:
         while not stop_flag.is_set():
             listen_loop()

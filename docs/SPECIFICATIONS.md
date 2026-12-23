@@ -1,6 +1,6 @@
 **English** · [Italiano](SPECIFICHE.md)
 
-# Specifications — Voice Operator 1.0.0
+# Specifications — Voice Operator 1.1.0
 
 ## Purpose
 
@@ -10,7 +10,7 @@ Hold a voice conversation with Claude Code, in any project, without sending audi
 
 | ID | Requirement |
 |---|---|
-| F1 | Recognize Italian speech locally and deliver the text to the active chat |
+| F1 | Recognize speech locally in 10 selectable languages and deliver the text to the active chat |
 | F2 | Accept only sentences with the wake word (or inside the conversation window) |
 | F3 | Speak only the paragraph of each answer marked with `🔊` |
 | F4 | Narrate ongoing actions out loud (can be turned off) |
@@ -47,6 +47,7 @@ A single process (`bridge.py`) handles audio input and output, so it knows when 
 | `scripts/setup.ps1` | per-user installation |
 | `scripts/voice.ps1` | start, stop, status |
 | `src/bridge.py` | audio bridge |
+| `src/lang.py`, `src/locales/*.json` | languages: one file each |
 | `src/voice_common.py` | paths, configuration, sessions |
 | `src/hook_prompt.py` | links the chat and asks to start the Monitor |
 | `src/hook_pretool.py` | explicit link (`claim`) and narration |
@@ -70,3 +71,9 @@ A single process (`bridge.py`) handles audio input and output, so it knows when 
 ## Verification
 
 `src/selftest.py` synthesizes three sentences, transcribes them back and prints timings and word error rate. It uses synthetic audio: it tests the pipeline, not accuracy on real speech.
+
+`tests/test_lang.py` checks the language files (no audio). `tests/roundtrip.py` runs the self-test in every language.
+
+## Adding a language
+
+Copy `src/locales/en.json` to `<whisper code>.json`, translate it, list its [Piper voices](https://huggingface.co/rhasspy/piper-voices) in `voices`, add the code to `-Lang` in `scripts/setup.ps1` and to the list in `tests/test_lang.py`.

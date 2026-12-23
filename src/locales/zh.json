@@ -1,0 +1,95 @@
+{
+  "name": "中文",
+  "cfg": {
+    "wake_words": [
+      "claude",
+      "claud",
+      "cloud",
+      "clode"
+    ],
+    "voice_model": "zh_CN-huayan-medium.onnx",
+    "ack_phrases": [
+      "收到。",
+      "好的，我想想。",
+      "明白了。",
+      "马上。"
+    ],
+    "welcome_message": "你好，欢迎使用 Voice Operator。我们可以开始一起工作了。",
+    "phantoms": [
+      "谢 谢",
+      "谢 谢 大 家",
+      "谢 谢 观 看",
+      "再 见",
+      "请 订 阅",
+      "字 幕 由 amara org 社 区 提 供",
+      "好",
+      "嗯"
+    ],
+    "prompt_hint": "开发者和助手 Claude 之间的普通话技术对话，内容涉及代码、文件、测试和错误。请使用简体中文。"
+  },
+  "wake_mid": [
+    "claude",
+    "claud"
+  ],
+  "voices": [
+    "zh/zh_CN/huayan/medium/zh_CN-huayan-medium"
+  ],
+  "aliases": [
+    "克劳德",
+    "克劳迪",
+    "克洛德",
+    "克勞德",
+    "克罗德",
+    "可劳德"
+  ],
+  "kokoro_lang": "",
+  "kokoro_voices": [],
+  "interrupted": "（你打断了我：其余内容没有说）",
+  "n_read": "正在读取文件 {}。",
+  "n_edit": "正在修改文件 {}。",
+  "n_write": "正在写入文件 {}。",
+  "n_grep": "正在搜索代码。",
+  "n_glob": "正在查找文件。",
+  "n_cmd": "正在执行命令",
+  "n_agent": "正在启动代理：{}。",
+  "n_agent_plain": "正在启动代理。",
+  "n_web": "正在网上搜索。",
+  "n_skill": "正在使用技能 {}。",
+  "dot": " 点 ",
+  "off": "已关闭",
+  "off_hint": "语音已关闭，请点击开启",
+  "stuck": "无响应",
+  "stuck_hint": "正在更新……",
+  "loading": "正在启动",
+  "loading_hint": "正在加载识别模型……",
+  "talk": "Claude 正在说话",
+  "talk_barge": "说话即可打断",
+  "talk_nobarge": "我说话时麦克风暂停",
+  "think": "正在识别",
+  "check": "正在检查",
+  "hear": "我在听",
+  "ignored": "已忽略",
+  "ignored_hint": "请以「Claude」开头",
+  "checking": "正在听……",
+  "checking_hint": "正在确认你是否说了「Claude」",
+  "listening": "待命中",
+  "window_open": "对话进行中：无需说「Claude」（{} 秒）",
+  "say_wake": "请以「Claude」开头说话",
+  "active_chat": "当前对话",
+  "no_chat": "没有已连接的对话",
+  "voice": "语音",
+  "try": "试听",
+  "clear": "清空",
+  "on_btn": "开启",
+  "off_btn": "关闭",
+  "narrate": "播报我的操作",
+  "you": "你",
+  "discarded": "已丢弃（缺少「Claude」）",
+  "test_voice": "你好，我是 {}。这是我的声音，喜欢吗？",
+  "natural": "更自然",
+  "selftest": [
+    "克劳德，我想了解分析的第五步是怎么工作的。",
+    "删除报告中的重复项以后还剩多少错误？",
+    "请总结一下测试状态，告诉我应该检查什么。"
+  ]
+}

@@ -1,4 +1,4 @@
-﻿"""Voice Operator — finestra sul desktop: la voce è accesa? sta captando la tua voce? Claude sta parlando?
+"""Voice Operator — finestra sul desktop: la voce è accesa? sta captando la tua voce? Claude sta parlando?
 
 Legge run/live.json (scritto dal ponte ~5 volte al secondo) e disegna un'ONDA sinusoidale:
   - tua voce: l'ampiezza segue il volume del microfono;
@@ -16,6 +16,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import voice_common as vc
+from lang import LANGS
 
 PS1 = vc.CODE.parent / "scripts" / "voice.ps1"
 GUI_PID = vc.RUN / "gui.pid"
@@ -28,9 +29,9 @@ TXT, MUTED, LINE = "#eef1fb", "#8791b0", "#222a44"
 FONT = "Segoe UI"
 
 
-def ctl(cmd):
-    subprocess.Popen(
-        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(PS1), cmd],
+def ctl(*cmd):
+    return subprocess.Popen(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(PS1), *cmd],
         creationflags=NO_WIN,
     )
 
@@ -98,12 +99,13 @@ class App:
         self.glow = self.dot.create_oval(6, 6, 28, 28, fill=mix(BG, self.COLORS["off"], 0.25), outline="")
         self.oval = self.dot.create_oval(11, 11, 23, 23, fill=self.COLORS["off"], outline="")
         tk.Label(head, text="V O I C E   O P E R A T O R", font=(FONT, 8, "bold"), fg=MUTED, bg=BG, anchor="w").grid(row=0, column=1, sticky="we")
-        self.state = tk.Label(head, text="SPENTO", font=(FONT, 15, "bold"), fg=TXT, bg=BG, anchor="w")
+        t = self.t = vc.tr()
+        self.state = tk.Label(head, text=t["off"].upper(), font=(FONT, 15, "bold"), fg=TXT, bg=BG, anchor="w")
         self.state.grid(row=1, column=1, sticky="we")
         self.win = tk.Label(head, text="", font=(FONT, 9), fg=MUTED, bg=BG, anchor="w")
         self.win.grid(row=2, column=1, sticky="we")
         # chat attiva (quella che riceve i messaggi vocali) in alto a destra: controllo diretto
-        self.chat_lbl = tk.Label(head, text="CHAT ATTIVA", font=(FONT, 8, "bold"), fg=MUTED, bg=BG, anchor="e")
+        self.chat_lbl = tk.Label(head, text=t["active_chat"], font=(FONT, 8, "bold"), fg=MUTED, bg=BG, anchor="e")
         self.chat_lbl.grid(row=0, column=2, sticky="e", padx=(12, 0))
         self.chat_name = tk.Label(head, text="—", font=(FONT, 12, "bold"), fg=TXT, bg=BG, anchor="e", justify="right", wraplength=240)
         self.chat_name.grid(row=1, column=2, rowspan=2, sticky="ne", padx=(12, 0))
@@ -146,7 +148,7 @@ class App:
         bar = tk.Frame(root, bg=CARD, highlightbackground=LINE, highlightthickness=1)
         bar.grid(row=3, column=0, sticky="we", padx=16, pady=(4, 14))
         bar.columnconfigure(1, weight=1)
-        tk.Label(bar, text="VOCE", font=(FONT, 8, "bold"), fg=MUTED, bg=CARD).grid(row=0, column=0, padx=(12, 6), pady=10)
+        tk.Label(bar, text=t["voice"], font=(FONT, 8, "bold"), fg=MUTED, bg=CARD).grid(row=0, column=0, padx=(12, 6), pady=10)
         style = ttk.Style(root)
         style.theme_use("clam")
         style.configure("V.TCombobox", fieldbackground=CARD2, background=CARD2, foreground=TXT, arrowcolor=TXT,
@@ -163,14 +165,18 @@ class App:
                 self.vbox.current(i)
         self.vbox.grid(row=0, column=1, sticky="we", pady=10)
         self.vbox.bind("<<ComboboxSelected>>", lambda e: self.pick_voice(test=True))
-        Btn(bar, "Prova", lambda: self.pick_voice(test=True)).grid(row=0, column=2, padx=(8, 0), pady=10)
-        Btn(bar, "Pulisci", self.clear_history).grid(row=0, column=3, padx=(6, 0), pady=10)
-        self.power = Btn(bar, "Accendi", self.toggle_power)
+        Btn(bar, t["try"], lambda: self.pick_voice(test=True)).grid(row=0, column=2, padx=(8, 0), pady=10)
+        Btn(bar, t["clear"], self.clear_history).grid(row=0, column=3, padx=(6, 0), pady=10)
+        self.power = Btn(bar, t["on_btn"], self.toggle_power)
         self.power.grid(row=0, column=4, padx=(6, 12), pady=10)
         self.narr = tk.BooleanVar(value=self.read_narr())
-        tk.Checkbutton(bar, text="Racconta cosa faccio", variable=self.narr, command=self.save_narr, fg=MUTED, bg=CARD,
+        tk.Checkbutton(bar, text=t["narrate"], variable=self.narr, command=self.save_narr, fg=MUTED, bg=CARD,
                        selectcolor=CARD2, activebackground=CARD, activeforeground=TXT, font=(FONT, 9),
-                       bd=0, highlightthickness=0).grid(row=1, column=0, columnspan=5, sticky="w", padx=10, pady=(0, 10))
+                       bd=0, highlightthickness=0).grid(row=1, column=0, columnspan=3, sticky="w", padx=10, pady=(0, 10))
+        self.lbox = ttk.Combobox(bar, state="readonly", style="V.TCombobox", width=10, values=[x["name"] for x in LANGS.values()])
+        self.lbox.set(t["name"])
+        self.lbox.grid(row=1, column=3, columnspan=2, sticky="e", padx=(0, 12), pady=(0, 10))
+        self.lbox.bind("<<ComboboxSelected>>", lambda e: self.pick_language())
 
         root.bind("<Configure>", self.on_resize)
         self.greet = bool(vc.cfg().get("welcome_message"))   # saluto di benvenuto, una volta per apertura della finestra
@@ -180,7 +186,21 @@ class App:
         self.color = self.COLORS["idle"]
         self.speed = 0.25
         self.n = 0
+        self.lang_proc = None
         self.tick()
+
+    def pick_language(self):
+        """Cambia lingua: voice.ps1 scarica le voci e riavvia il ponte; quando ha finito la finestra si ridisegna (vedi tick)."""
+        code = list(LANGS)[self.lbox.current()]
+        if code != vc.cfg()["language"] and not self.lang_proc:
+            self.lang_proc = ctl("lang", code)
+            self.lbox.config(state="disabled")
+
+    def rebuild(self):
+        self.lang_proc = None
+        for w in self.root.winfo_children():
+            w.destroy()
+        App(self.root)
 
     def clear_history(self):
         """Svuota la cronologia a video e il file che la alimenta (conversation.jsonl)."""
@@ -213,7 +233,7 @@ class App:
         vc.set_choice(v["engine"], v["voice"])          # il ponte la rilegge a ogni frase: vale subito
         if test and bridge_pid():
             nome = v["label"].split(" — ")[0]
-            vc.enqueue_speech(f"Ciao, sono {nome}. Questa è la mia voce. Ti piace?", dedupe_s=0)
+            vc.enqueue_speech(self.t["test_voice"].format(nome), dedupe_s=0)
 
     # ---- persistenza geometria ----
     def load_geom(self):
@@ -244,17 +264,17 @@ class App:
         self.color = col
 
     # ---- cronologia: la più recente IN ALTO, le vecchie sotto (si scorre) ----
-    LABEL = {"user": "Tu", "claude": "Claude", "discarded": "Scartata (senza «Claude»)", "note": ""}
 
     def add_entry(self, e):
         kind = e.get("kind", "note")
-        if kind not in self.LABEL:
+        labels = {"user": self.t["you"], "claude": "Claude", "discarded": self.t["discarded"], "note": ""}
+        if kind not in labels:
             kind = "note"
         ts = time.strftime("%H:%M", time.localtime(e.get("ts", 0)))
         self.hist.config(state="normal")
         # inserisco in cima: prima il testo, poi l'intestazione sopra di esso
         self.hist.insert("1.0", f" {e.get('text', '')} \n", kind)
-        head = f"{self.LABEL[kind]}  ·  {ts}\n" if self.LABEL[kind] else f"{ts}\n"
+        head = f"{labels[kind]}  ·  {ts}\n" if labels[kind] else f"{ts}\n"
         self.hist.insert("1.0", head, "ts_" + kind)
         self.hist.config(state="disabled")
 
@@ -294,7 +314,7 @@ class App:
         sid = vc.active_session()
         reg = vc.sessions_load()
         if not sid or sid not in reg:
-            self.chat_name.config(text="nessuna chat agganciata", fg="#ffa24a")
+            self.chat_name.config(text=self.t["no_chat"], fg="#ffa24a")
             self._chat_sid = None
             return
         if sid != self._chat_sid or time.time() - self._chat_t > 5:      # il titolo si rilegge solo ogni 5 s (legge la trascrizione)
@@ -306,23 +326,23 @@ class App:
 
     # ---- lettura stato (ogni ~150 ms) ----
     def refresh(self):
-        d = read_live()
+        d, t = read_live(), self.t
         pid = bridge_pid()
         fresh = bool(d) and (time.time() - d.get("ts", 0) < 3.0)
         target = 0.0
         self.win.config(text="")
         self.speed = 0.25
-        self.power.config(text="Spegni" if pid else "Accendi")
+        self.power.config(text=t["off_btn"] if pid else t["on_btn"])
         if pid:
             self.power.recolor("#3a1d22", "#4d252b")
         else:
             self.power.recolor("#16382a", "#1d4a37")
         if pid is None:
-            self.set_state("off", "Spento")
-            self.win.config(text="Voce non attiva — premi Accendi")
+            self.set_state("off", t["off"])
+            self.win.config(text=t["off_hint"])
         elif not fresh:
-            self.set_state("stuck", "Non risponde")
-            self.win.config(text="Sto aggiornando...")
+            self.set_state("stuck", t["stuck"])
+            self.win.config(text=t["stuck_hint"])
         else:
             st = d.get("state", "")
             target = float(d.get("level", 0.0))
@@ -330,12 +350,12 @@ class App:
                 self.greet = False
                 vc.enqueue_speech(vc.cfg()["welcome_message"], dedupe_s=0)
             if st == "loading":
-                self.set_state("loading", "Avvio in corso")
-                self.win.config(text="Carico il modello di riconoscimento...")
+                self.set_state("loading", t["loading"])
+                self.win.config(text=t["loading_hint"])
             elif st == "speaking" and not (d.get("in_speech") and d.get("valid")):     # se mi hai interrotto (in_speech+valido) parli TU: verde, non viola
                 out = d.get("output", "")
-                self.set_state("talk", "Claude parla")
-                self.win.config(text=("Parla per interrompere" if d.get("barge_in") else "Microfono in pausa mentre parlo")
+                self.set_state("talk", t["talk"])
+                self.win.config(text=(t["talk_barge"] if d.get("barge_in") else t["talk_nobarge"])
                                 + (f"  ·  {out}" if out else ""))
                 env = d.get("out_env") or []
                 if env:
@@ -343,27 +363,26 @@ class App:
                     target = float(env[min(max(i, 0), len(env) - 1)])
                 self.speed = 0.45
             elif st == "transcribing":
-                self.set_state("think", "Capisco la frase" if d.get("valid") else "Controllo la frase")
+                self.set_state("think", t["think"] if d.get("valid") else t["check"])
                 self.speed = 0.12
                 target = 0.15 if d.get("valid") else 0.0
             elif d.get("in_speech"):
                 if d.get("valid"):
-                    self.set_state("hear", "Ti sto ascoltando")
+                    self.set_state("hear", t["hear"])
                 elif d.get("checked"):
-                    self.set_state("stuck", "Voce ignorata")
-                    self.win.config(text="Manca «Claude» all'inizio")
+                    self.set_state("stuck", t["ignored"])
+                    self.win.config(text=t["ignored_hint"])
                     target = 0.0
                 else:
-                    self.set_state("idle", "Ascolto...")
-                    self.win.config(text="Verifico se dici «Claude»")
+                    self.set_state("idle", t["checking"])
+                    self.win.config(text=t["checking_hint"])
                     target = float(d.get("level", 0.0)) * 0.6      # onda tenue già durante il controllo (prima restava piatta ~1-2 s)
             else:
-                self.set_state("idle", "In ascolto")
+                self.set_state("idle", t["listening"])
                 target = 0.0                  # nessun messaggio valido in corso: onda piatta
             if st != "loading" and not (st == "speaking") and not (d.get("in_speech") and not d.get("valid")):
                 left = d.get("window_until", 0) - time.time()
-                self.win.config(text=(f"Conversazione aperta: puoi parlare senza dire «Claude» ({int(left)} s)" if left > 0
-                                      else "Inizia la frase con «Claude» per farti ascoltare"))
+                self.win.config(text=(t["window_open"].format(int(left)) if left > 0 else t["say_wake"]))
         self.target = target
         self.update_chat()
 
@@ -404,6 +423,8 @@ class App:
             c.create_line(*pts, fill=col, width=wd, smooth=True)
 
     def tick(self):
+        if self.lang_proc and self.lang_proc.poll() is not None:
+            return self.rebuild()           # la nuova App ha il suo ciclo: questo si ferma qui
         self.n += 1
         if self.n % 3 == 1:
             self.refresh()

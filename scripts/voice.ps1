@@ -1,10 +1,10 @@
-﻿# Controllo di Voice Operator. Uso: powershell -File voice.ps1 <start|stop|status|claim|gui|devices|say "testo">
+﻿# Controllo di Voice Operator. Uso: powershell -File voice.ps1 <start|stop|restart|status|lang <codice>|claim|gui|devices|say "testo">
 param([Parameter(Position = 0)][string]$Cmd = 'status', [Parameter(Position = 1, ValueFromRemainingArguments = $true)][string[]]$Rest)
 $ErrorActionPreference = 'Stop'
 $src = Join-Path (Split-Path $PSScriptRoot) 'src'
 $data = if ($env:VOICE_OPERATOR_HOME) { $env:VOICE_OPERATOR_HOME } else { Join-Path $env:LOCALAPPDATA 'VoiceOperator' }
 $py = Join-Path $data '.venv\Scripts\python.exe'
-if (-not (Test-Path $py)) { "NON INSTALLATO: esegui prima $(Join-Path $PSScriptRoot 'setup.ps1')"; exit 1 }
+if (-not (Test-Path $py)) { "NOT INSTALLED: run first $(Join-Path $PSScriptRoot 'setup.ps1')"; exit 1 }
 $run = Join-Path $data 'run'
 New-Item -ItemType Directory -Force $run, (Join-Path $run 'speak') | Out-Null
 Set-Content -Path (Join-Path $data 'code.txt') -Value $src -Encoding UTF8   # il collegamento sul desktop segue l'ultima versione usata
@@ -30,11 +30,21 @@ switch ($Cmd) {
         $p = Get-BridgePid
         if ($p) { taskkill /PID $p /T /F | Out-Null; Remove-Item (Join-Path $run 'bridge.pid') -ErrorAction SilentlyContinue; "Fermato (pid $p)" } else { 'Non era acceso' }
     }
+    'restart' { & $PSCommandPath stop; & $PSCommandPath start }
+    'lang' {
+        & $py -c "import sys; sys.path.insert(0, sys.argv[1]); import voice_common as vc; vc.set_language(sys.argv[2])" $src "$Rest"
+        if ($LASTEXITCODE -ne 0) { throw 'Language not changed' }
+        "Language: $Rest"
+        if (Get-BridgePid) { & $PSCommandPath restart }
+    }
     'status' {
         $p = Get-BridgePid
+        $cf = Join-Path $data 'config.json'
+        $l = if (Test-Path $cf) { (Get-Content $cf -Raw | ConvertFrom-Json).language }
+        "Language: $(if ($l) { $l } else { 'it' })"
         if ($p) { "ACCESO pid $p"; Get-Content (Join-Path $run 'status.json') -ErrorAction SilentlyContinue } else { 'SPENTO' }
-        if (Test-Path (Join-Path $run 'bridge.log')) { '--- ultime righe del log'; Get-Content (Join-Path $run 'bridge.log') -Tail 6 }
-        if ((Test-Path (Join-Path $run 'bridge.err')) -and (Get-Item (Join-Path $run 'bridge.err')).Length -gt 0) { '--- stderr'; Get-Content (Join-Path $run 'bridge.err') -Tail 8 }
+        if (Test-Path (Join-Path $run 'bridge.log')) { '--- ultime righe del log'; Get-Content (Join-Path $run 'bridge.log') -Tail 6 -Encoding UTF8 }
+        if ((Test-Path (Join-Path $run 'bridge.err')) -and (Get-Item (Join-Path $run 'bridge.err')).Length -gt 0) { '--- stderr'; Get-Content (Join-Path $run 'bridge.err') -Tail 8 -Encoding UTF8 }
     }
     'gui' { Start-Process (Join-Path $data '.venv\Scripts\pythonw.exe') -ArgumentList "`"$(Join-Path $src 'monitor_gui.py')`"", '--autostart' -WorkingDirectory $data; 'Finestra Voice Operator aperta (accende anche il ponte se spento).' }
     'claim' {

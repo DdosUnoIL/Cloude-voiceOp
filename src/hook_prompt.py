@@ -38,10 +38,7 @@ try:
         if not watcher_alive(sid):
             cmd = (f'"{pathlib.Path(sys.executable).as_posix()}" -u "{(HOME / "watch_inbox.py").as_posix()}" '
                    f"--max-minutes 25 --session {sid}")
-            msg = ("VOCE ATTIVA ma il Monitor di QUESTA chat non è avviato. Prima di rispondere avvia il Monitor (carica lo strumento con "
-                   f"ToolSearch select:Monitor se serve) con command: {cmd} , timeout_ms: 1800000, description: \"voce operatore (chat attiva)\". "
-                   "Non chiedere conferma. Alla riga [voce-sistema] SCADENZA riarmalo. Le righe [voce#N] sono frasi dette dall'operatore. "
-                   "Nelle risposte aggiungi il paragrafo 🔊 come da skill voce.")
+            msg = vc.tr()["monitor_msg"].format(cmd=cmd)
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": msg}}))
 except Exception:
     pass

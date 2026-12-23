@@ -1,6 +1,6 @@
 [English](SPECIFICATIONS.md) · **Italiano**
 
-# Specifiche — Voice Operator 1.0.0
+# Specifiche — Voice Operator 1.1.0
 
 ## Scopo
 
@@ -10,7 +10,7 @@ Conversare a voce con Claude Code, in qualsiasi progetto, senza inviare audio fu
 
 | ID | Requisito |
 |---|---|
-| F1 | Riconoscere il parlato italiano in locale e consegnare il testo alla chat attiva |
+| F1 | Riconoscere il parlato in locale in 10 lingue selezionabili e consegnare il testo alla chat attiva |
 | F2 | Accettare solo frasi con parola di attivazione (o dentro la finestra di conversazione) |
 | F3 | Pronunciare il solo paragrafo marcato `🔊` delle risposte |
 | F4 | Raccontare a voce le azioni in corso (disattivabile) |
@@ -47,6 +47,7 @@ Un solo processo (`bridge.py`) gestisce ingresso e uscita audio, così sa quando
 | `scripts/setup.ps1` | installazione per l'utente |
 | `scripts/voice.ps1` | avvio, arresto, stato |
 | `src/bridge.py` | ponte audio |
+| `src/lang.py`, `src/locales/*.json` | lingue: un file per ciascuna |
 | `src/voice_common.py` | percorsi, configurazione, sessioni |
 | `src/hook_prompt.py` | aggancia la chat e chiede di avviare il Monitor |
 | `src/hook_pretool.py` | aggancio esplicito (`claim`) e narrazione |
@@ -70,3 +71,9 @@ Un solo processo (`bridge.py`) gestisce ingresso e uscita audio, così sa quando
 ## Verifica
 
 `src/selftest.py`: sintetizza tre frasi, le ritrascrive e stampa tempi ed errore per parola. Usa audio sintetico: prova la catena, non l'accuratezza sul parlato reale.
+
+`tests/test_lang.py` controlla i file di lingua (senza audio). `tests/roundtrip.py` esegue l'autotest in tutte le lingue.
+
+## Aggiungere una lingua
+
+Copiare `src/locales/en.json` in `<codice Whisper>.json`, tradurlo, elencare le [voci Piper](https://huggingface.co/rhasspy/piper-voices) in `voices`, aggiungere il codice a `-Lang` in `scripts/setup.ps1` e all'elenco in `tests/test_lang.py`.

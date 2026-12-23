@@ -1,0 +1,117 @@
+{
+  "name": "Italiano",
+  "cfg": {
+    "wake_words": [
+      "claude",
+      "clod",
+      "clode",
+      "klaud",
+      "operatore",
+      "cloud",
+      "cloudpro",
+      "closed",
+      "claudio"
+    ],
+    "voice_model": "it_IT-paola-medium.onnx",
+    "ack_phrases": [
+      "Ricevuto.",
+      "Ok, ci penso.",
+      "Capito.",
+      "Subito."
+    ],
+    "welcome_message": "Ciao, benvenuto in Voice Operator. Possiamo iniziare a lavorare insieme.",
+    "phantoms": [
+      "grazie",
+      "grazie a tutti",
+      "grazie mille",
+      "grazie a voi",
+      "grazie per la visione",
+      "ciao",
+      "ciao a tutti",
+      "a presto",
+      "alla prossima",
+      "buona visione",
+      "sottotitoli",
+      "sottotitoli creati dalla comunità amara org",
+      "amara org",
+      "iscriviti al canale",
+      "ok",
+      "mh",
+      "mhm",
+      "eh"
+    ],
+    "prompt_hint": "Conversazione tecnica in italiano tra uno sviluppatore e il suo assistente Claude, su codice, file, test, errori, plugin."
+  },
+  "wake_mid": [
+    "claude",
+    "clod",
+    "clode",
+    "klaud",
+    "claudio"
+  ],
+  "kokoro_lang": "it",
+  "kokoro_voices": [
+    [
+      "if_sara",
+      "Sara"
+    ],
+    [
+      "im_nicola",
+      "Nicola"
+    ]
+  ],
+  "interrupted": "(interrotto da te: il resto non è stato detto)",
+  "n_read": "Leggo il file {}.",
+  "n_edit": "Modifico il file {}.",
+  "n_write": "Scrivo il file {}.",
+  "n_grep": "Cerco nel codice.",
+  "n_glob": "Cerco dei file.",
+  "n_cmd": "Eseguo un comando",
+  "n_agent": "Avvio un agente: {}.",
+  "n_agent_plain": "Avvio un agente.",
+  "n_web": "Cerco sul web.",
+  "n_skill": "Uso la skill {}.",
+  "dot": " punto ",
+  "monitor_msg": "VOCE ATTIVA ma il Monitor di QUESTA chat non è avviato. Prima di rispondere avvia il Monitor (carica lo strumento con ToolSearch select:Monitor se serve) con command: {cmd} , timeout_ms: 1800000, description: \"voce operatore (chat attiva)\". Non chiedere conferma. Alla riga [voce-sistema] SCADENZA riarmalo. Le righe [voce#N] sono frasi dette dall'utente. Nelle risposte aggiungi il paragrafo 🔊 IN ITALIANO come da skill voce.",
+  "off": "Spento",
+  "off_hint": "Voce non attiva — premi Accendi",
+  "stuck": "Non risponde",
+  "stuck_hint": "Sto aggiornando...",
+  "loading": "Avvio in corso",
+  "loading_hint": "Carico il modello di riconoscimento...",
+  "talk": "Claude parla",
+  "talk_barge": "Parla per interrompere",
+  "talk_nobarge": "Microfono in pausa mentre parlo",
+  "think": "Capisco la frase",
+  "check": "Controllo la frase",
+  "hear": "Ti sto ascoltando",
+  "ignored": "Voce ignorata",
+  "ignored_hint": "Manca «Claude» all'inizio",
+  "checking": "Ascolto...",
+  "checking_hint": "Verifico se dici «Claude»",
+  "listening": "In ascolto",
+  "window_open": "Conversazione aperta: puoi parlare senza dire «Claude» ({} s)",
+  "say_wake": "Inizia la frase con «Claude» per farti ascoltare",
+  "active_chat": "CHAT ATTIVA",
+  "no_chat": "nessuna chat agganciata",
+  "voice": "VOCE",
+  "try": "Prova",
+  "clear": "Pulisci",
+  "on_btn": "Accendi",
+  "off_btn": "Spegni",
+  "narrate": "Racconta cosa faccio",
+  "you": "Tu",
+  "discarded": "Scartata (senza «Claude»)",
+  "test_voice": "Ciao, sono {}. Questa è la mia voce. Ti piace?",
+  "natural": "più naturale",
+  "selftest": [
+    "Claude, vorrei capire come funziona la fase cinque della pipeline di scansione.",
+    "Quanti errori restano dopo la rimozione dei doppioni nel report?",
+    "Dammi un riepilogo dello stato dei test e dimmi cosa devo controllare."
+  ],
+  "voices": [
+    "it/it_IT/paola/medium/it_IT-paola-medium",
+    "it/it_IT/riccardo/x_low/it_IT-riccardo-x_low"
+  ],
+  "aliases": []
+}

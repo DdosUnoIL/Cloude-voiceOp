@@ -10,6 +10,7 @@
 | `Claude, …` | manda la frase alla chat attiva |
 | `stop voce` | spegne |
 | `installa la voce` | esegue il setup |
+| `cambia la lingua della voce in inglese` | cambia lingua |
 
 La skill si può richiamare anche con `/voice-operator:voce`.
 
@@ -19,11 +20,11 @@ La chat **attiva** è quella in primo piano in VS Code; se stai guardando altro,
 
 ## Finestra Voice Operator
 
-Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra lo stato, l'onda del volume, la cronologia (più recente in alto), la chat attiva. Da qui scegli la voce (Paola, Riccardo, Sara, Nicola), la provi, accendi e spegni, attivi "Racconta cosa faccio". Chiudere la finestra non spegne la voce.
+Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra lo stato, l'onda del volume, la cronologia (più recente in alto), la chat attiva. Da qui scegli lingua e voce, la provi, accendi e spegni, attivi "Racconta cosa faccio". Chiudere la finestra non spegne la voce.
 
 ## Comandi diretti
 
-`scripts\voice.ps1 status | start | stop | gui | devices | say "testo"`
+`scripts\voice.ps1 status | start | stop | restart | lang <codice> | gui | devices | say "testo"`
 
 Autotest senza microfono:
 
@@ -40,7 +41,7 @@ File `%LOCALAPPDATA%\VoiceOperator\config.json`. Basta scrivere le voci da cambi
 | `mic`, `speaker` | `""` | parte del nome del dispositivo; vuoto = predefinito di Windows |
 | `whisper_model` | `large-v3-turbo` (CPU: `small`) | modello di riconoscimento |
 | `whisper_device`, `whisper_compute` | `cuda`, `float16` (CPU: `cpu`, `int8`) | dove gira Whisper |
-| `language` | `it` | lingua del riconoscimento (le voci installate sono italiane) |
+| `language` | lingua di Windows | `it en es fr de pt ru zh ar he`; si cambia con `voice.ps1 lang <codice>`, che scarica anche le voci |
 | `wake_words` | `claude` e varianti | parole di attivazione |
 | `conversation_window_s` | `25` | secondi in cui parlare senza parola di attivazione |
 | `voice_speed` | `1.0` | maggiore = più lenta |
@@ -68,6 +69,7 @@ L'elenco completo è in `DEFAULT_CFG`, in [voice_common.py](../src/voice_common.
 ## Limiti
 
 - Solo Windows.
+- In ebraico riconoscimento e pronuncia sono più deboli che nelle altre lingue. Su CPU (modello `small`) ebraico, arabo e cinese sono sensibilmente meno precisi.
 - Un microfono lontano peggiora molto il riconoscimento.
 - Rumore di fondo (TV) può produrre frasi spurie: le filtra in parte la parola di attivazione.
 - Cuffie Bluetooth: usare il loro microfono abbassa la qualità audio; meglio un altro microfono.

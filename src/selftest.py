@@ -1,10 +1,13 @@
 """Autotest dei componenti SENZA microfono: Piper sintetizza frasi, VAD le vede, Whisper le ritrascrive.
 Audio SINTETICO (non voce umana reale): misura che la catena funzioni e quanto sia veloce, non l'accuratezza sul parlato vero.
 """
-import re
+import sys
 import time
 
+import lang
 import voice_common as vc
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 vc.add_cuda_dlls()
 import numpy as np  # noqa: E402
@@ -13,11 +16,7 @@ from piper import PiperVoice  # noqa: E402
 from pysilero_vad import SileroVoiceActivityDetector  # noqa: E402
 
 C = vc.cfg()
-PHRASES = [
-    "Claude, vorrei capire come funziona la fase cinque della pipeline di scansione.",
-    "Quanti falsi positivi restano dopo la rimozione dei doppioni nel report di DVWA?",
-    "Dammi un riepilogo dello stato dei test e dimmi cosa devo controllare.",
-]
+PHRASES = vc.tr()["selftest"]
 voice = PiperVoice.load(str(vc.HOME / "models" / C["voice_model"]))
 t0 = time.time()
 model = WhisperModel(C["whisper_model"], device=C["whisper_device"], compute_type=C["whisper_compute"])
@@ -27,7 +26,7 @@ CH = vad.chunk_samples() if callable(vad.chunk_samples) else vad.chunk_samples
 
 
 def words(s):
-    return re.sub(r"[^\w\s]", " ", s.lower()).split()
+    return lang.norm(s, C["language"])
 
 
 def wer(ref, hyp):
@@ -61,5 +60,7 @@ for ph in PHRASES:
     asr_s = time.time() - t2
     e = wer(ph, hyp)
     tot.append(e)
+    if i_wake := lang.strip_wake(ph, C["language"], C["wake_words"])[1]:
+        print(f"parola di attivazione riconosciuta: {lang.strip_wake(hyp, C['language'], C['wake_words'])[1]}")
     print(f"TTS {tts_s:.2f}s | audio {len(pcm)/sr:.1f}s, VAD voce {speech:.1f}s | ASR {asr_s:.2f}s | WER {e:.0%}\n  ref: {ph}\n  hyp: {hyp}")
 print(f"WER medio {np.mean(tot):.0%} su {len(tot)} frasi sintetiche")

@@ -1,6 +1,6 @@
 ﻿# Installa Voice Operator per l'utente corrente: ambiente Python, pacchetti, modelli vocali, configurazione, icona.
-# Si puo' rilanciare: salta cio' che c'e' gia'. Uso: powershell -ExecutionPolicy Bypass -File setup.ps1 [-Cpu] [-NoShortcut]
-param([switch]$Cpu, [switch]$NoShortcut)
+# Si puo' rilanciare: salta cio' che c'e' gia'. Uso: powershell -ExecutionPolicy Bypass -File setup.ps1 [-Lang it|en|es|fr|de|pt|ru|zh|ar|he] [-Cpu] [-NoShortcut]
+param([ValidateSet('', 'it', 'en', 'es', 'fr', 'de', 'pt', 'ru', 'zh', 'ar', 'he')][string]$Lang = '', [switch]$Cpu, [switch]$NoShortcut)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 $data = if ($env:VOICE_OPERATOR_HOME) { $env:VOICE_OPERATOR_HOME } else { Join-Path $env:LOCALAPPDATA 'VoiceOperator' }
@@ -31,12 +31,8 @@ if ($uv) { uv pip install --python $py @req } else { & $py -m pip install @req }
 Assert-Ok 'Installazione pacchetti'
 
 # 3) modelli vocali
-$piper = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/it/it_IT'
 $kokoro = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0'
-$files = @(
-    "$piper/paola/medium/it_IT-paola-medium.onnx", "$piper/paola/medium/it_IT-paola-medium.onnx.json",
-    "$piper/riccardo/x_low/it_IT-riccardo-x_low.onnx", "$piper/riccardo/x_low/it_IT-riccardo-x_low.onnx.json",
-    "$kokoro/kokoro-v1.0.onnx", "$kokoro/voices-v1.0.bin")
+$files = @("$kokoro/kokoro-v1.0.onnx", "$kokoro/voices-v1.0.bin")   # voci naturali italiane e inglesi; le voci Piper arrivano con la lingua
 foreach ($url in $files) {
     $out = Join-Path $models ($url.Split('/')[-1])
     if (Test-Path $out) { continue }
@@ -48,10 +44,21 @@ foreach ($url in $files) {
 
 # 4) configurazione (mai sovrascritta)
 $cfg = Join-Path $data 'config.json'
-if (-not (Test-Path $cfg)) {
+$hadCfg = Test-Path $cfg
+if (-not $hadCfg) {
     $c = if ($gpu) { '{}' } else { '{"whisper_device": "cpu", "whisper_compute": "int8", "whisper_model": "small"}' }
     [IO.File]::WriteAllText($cfg, $c)
 }
+
+# lingua: quella chiesta; alla prima installazione, quella di Windows
+if (-not $Lang -and -not $hadCfg) {
+    $ui = (Get-UICulture).TwoLetterISOLanguageName
+    $Lang = if ($ui -in 'it', 'en', 'es', 'fr', 'de', 'pt', 'ru', 'zh', 'ar', 'he') { $ui } else { 'en' }
+}
+if (-not $Lang) { $Lang = (Get-Content $cfg -Raw | ConvertFrom-Json).language; if (-not $Lang) { $Lang = 'it' } }
+& $py -c "import sys; sys.path.insert(0, sys.argv[1]); import voice_common as vc; vc.set_language(sys.argv[2])" (Join-Path $repo 'src') $Lang
+Assert-Ok 'Scelta della lingua'
+
 
 # 5) modello Whisper, scaricato adesso e non al primo avvio
 & $py -c "import sys; sys.path.insert(0, sys.argv[1]); import voice_common as vc; from faster_whisper import download_model; download_model(vc.cfg()['whisper_model'])" (Join-Path $repo 'src')
@@ -75,4 +82,4 @@ if (-not $NoShortcut) {
     $lnk.Save()
 }
 
-"Fatto. In Claude Code scrivi: attiva la voce"
+"Done. In Claude Code type: attiva la voce / turn voice on. Change language: voice.ps1 lang <it|en|es|fr|de|pt|ru|zh|ar|he>"

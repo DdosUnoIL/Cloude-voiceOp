@@ -34,30 +34,24 @@ def note(msg):
 def pron(name):
     """Nome file pronunciabile: voice_common.py -> 'voice common punto py'."""
     base = os.path.basename(str(name).replace("\\", "/"))
-    return re.sub(r"[_\-]+", " ", base).replace(".", " punto ").strip()
+    return re.sub(r"[_\-]+", " ", base).replace(".", voice_common.tr()["dot"]).strip()
 
 
 def phrase(tool, inp):
-    if tool == "Read":
-        return f"Leggo il file {pron(inp.get('file_path', ''))}."
-    if tool in ("Edit", "MultiEdit"):
-        return f"Modifico il file {pron(inp.get('file_path', ''))}."
-    if tool == "Write":
-        return f"Scrivo il file {pron(inp.get('file_path', ''))}."
-    if tool == "Grep":
-        return "Cerco nel codice."
-    if tool == "Glob":
-        return "Cerco dei file."
+    t = voice_common.tr()
+    files = {"Read": "n_read", "Edit": "n_edit", "MultiEdit": "n_edit", "Write": "n_write"}
+    if tool in files:
+        return t[files[tool]].format(pron(inp.get("file_path", "")))
+    if tool in ("Grep", "Glob", "WebSearch"):
+        return t[{"Grep": "n_grep", "Glob": "n_glob", "WebSearch": "n_web"}[tool]]
     if tool in ("Bash", "PowerShell"):
         d = str(inp.get("description", "")).strip()
-        return (d if 4 < len(d) <= 100 else "Eseguo un comando.").rstrip(".") + "."
+        return (d if 4 < len(d) <= 100 else t["n_cmd"]).rstrip(".") + "."
     if tool == "Agent":
         d = str(inp.get("description", "")).strip()
-        return f"Avvio un agente: {d}." if d else "Avvio un agente."
-    if tool == "WebSearch":
-        return "Cerco sul web."
+        return t["n_agent"].format(d) if d else t["n_agent_plain"]
     if tool == "Skill":
-        return f"Uso la skill {pron(inp.get('skill', ''))}."
+        return t["n_skill"].format(pron(inp.get("skill", "")))
     return ""        # altri strumenti: silenzio
 
 

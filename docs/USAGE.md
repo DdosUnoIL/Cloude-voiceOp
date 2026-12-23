@@ -4,7 +4,7 @@
 
 ## In the chat
 
-Commands are Italian.
+Claude understands these requests in any language; the Italian forms are shown.
 
 | Type or say | Effect |
 |---|---|
@@ -12,6 +12,7 @@ Commands are Italian.
 | `Claude, …` | sends the sentence to the active chat |
 | `stop voce` | turns voice off |
 | `installa la voce` | runs the setup |
+| `change voice language to Hebrew` | switches language |
 
 The skill can also be called with `/voice-operator:voce`.
 
@@ -21,11 +22,11 @@ The **active** chat is the one in the foreground in VS Code; if you are looking 
 
 ## Voice Operator window
 
-Open it from the desktop icon or ask "apri la finestra della voce". It shows the state, the volume wave, the history (newest on top) and the active chat. There you can pick a voice (Paola, Riccardo, Sara, Nicola), test it, turn voice on and off, and enable "Racconta cosa faccio" (spoken narration of what Claude is doing). Closing the window does not turn voice off.
+Open it from the desktop icon or ask "apri la finestra della voce". It shows the state, the volume wave, the history (newest on top) and the active chat. There you can pick the language and a voice, test it, turn voice on and off, and enable "Racconta cosa faccio" (spoken narration of what Claude is doing). Closing the window does not turn voice off.
 
 ## Direct commands
 
-`scripts\voice.ps1 status | start | stop | gui | devices | say "text"`
+`scripts\voice.ps1 status | start | stop | restart | lang <code> | gui | devices | say "text"`
 
 Self-test without a microphone:
 
@@ -42,7 +43,7 @@ File `%LOCALAPPDATA%\VoiceOperator\config.json`. Write only the keys you want to
 | `mic`, `speaker` | `""` | part of the device name; empty = Windows default |
 | `whisper_model` | `large-v3-turbo` (CPU: `small`) | recognition model |
 | `whisper_device`, `whisper_compute` | `cuda`, `float16` (CPU: `cpu`, `int8`) | where Whisper runs |
-| `language` | `it` | recognition language (the installed voices are Italian) |
+| `language` | Windows language | `it en es fr de pt ru zh ar he`; change it with `voice.ps1 lang <code>`, which also downloads the voices |
 | `wake_words` | `claude` and variants | wake words |
 | `conversation_window_s` | `25` | seconds you can talk without the wake word |
 | `voice_speed` | `1.0` | higher = slower |
@@ -70,6 +71,7 @@ The full list is `DEFAULT_CFG` in [voice_common.py](../src/voice_common.py).
 ## Limits
 
 - Windows only.
+- Recognition and pronunciation are weaker in Hebrew than in other languages. On CPU (`small` model) Hebrew, Arabic and Chinese are noticeably less accurate.
 - A distant microphone makes recognition much worse.
 - Background noise (TV) can produce spurious sentences; the wake word filters some of them.
 - Bluetooth headsets: using their microphone lowers audio quality; prefer another microphone.

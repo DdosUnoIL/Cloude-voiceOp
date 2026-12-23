@@ -7,6 +7,20 @@ Riconoscimento (Whisper) e sintesi (Piper, Kokoro) girano sul tuo PC: **l'audio 
 
 È un plugin: si installa una volta e vale in tutti i progetti e repository che apri.
 
+## Lingue
+
+| Codice | Lingua | Voci | | Codice | Lingua | Voci |
+|---|---|---|---|---|---|---|
+| `it` | italiano | 2 + 2 Kokoro | | `pt` | portoghese | 1 |
+| `en` | inglese | 2 + 2 Kokoro | | `ru` | russo | 2 |
+| `es` | spagnolo | 2 | | `zh` | cinese | 1 |
+| `fr` | francese | 2 | | `ar` | arabo | 1 |
+| `de` | tedesco | 2 | | `he` | ebraico | 1 |
+
+La lingua decide riconoscimento, voce, parola di attivazione, narrazione, finestra e lingua in cui Claude ti parla. Il setup sceglie quella di Windows; si cambia dal menu della finestra, chiedendolo a Claude o con `voice.ps1 lang he`. Le voci mancanti si scaricano al primo cambio.
+
+La parola di attivazione è sempre "Claude", pronunciata nella tua lingua. Le traduzioni diverse da italiano e inglese non sono state riviste da madrelingua: correzioni benvenute (`src/locales/`).
+
 ## Requisiti
 
 - Windows 10 o 11
@@ -43,7 +57,7 @@ git clone https://github.com/DdosUnoIL/Cloude-voiceOp
 powershell -ExecutionPolicy Bypass -File Cloude-voiceOp\scripts\setup.ps1
 ```
 
-Opzioni: `-Cpu` (ignora la GPU), `-NoShortcut` (niente icona sul desktop).
+Opzioni: `-Lang <codice>` (lingua, predefinita: quella di Windows), `-Cpu` (ignora la GPU), `-NoShortcut` (niente icona sul desktop).
 
 ### 3. Prova
 
@@ -73,4 +87,4 @@ Dopo un aggiornamento che cambia i pacchetti, rilancia `setup.ps1`. Per rimuover
 
 ## Componenti di terze parti
 
-Modelli e pacchetti non sono inclusi nel repository: li scarica il setup, ciascuno con la propria licenza ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), [piper-tts](https://github.com/OHF-Voice/piper1-gpl) che è GPL, [voci Piper](https://huggingface.co/rhasspy/piper-voices), [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), [Silero VAD](https://github.com/snakers4/silero-vad)).
+Modelli e pacchetti non sono inclusi nel repository: li scarica il setup, ciascuno con la propria licenza ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), [piper-tts](https://github.com/OHF-Voice/piper1-gpl) che è GPL, [voci Piper](https://huggingface.co/rhasspy/piper-voices), [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), [Silero VAD](https://github.com/snakers4/silero-vad)). Alcune voci limitano l'uso commerciale: controlla le loro schede.
