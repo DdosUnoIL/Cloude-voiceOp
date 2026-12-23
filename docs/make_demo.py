@@ -1,0 +1,229 @@
+"""Render the README demo (docs/demo.mp4 + docs/demo.gif).
+
+The window on the right is the real monitor_gui, driven with a scripted state; the chat on the left is drawn,
+and both voices are synthesized with Kokoro. Nothing private is read: the window runs on a throwaway data folder.
+
+Needs: the Voice Operator venv, Pillow, and ffmpeg on PATH.
+    uv run --python "%LOCALAPPDATA%\\VoiceOperator\\.venv\\Scripts\\python.exe" --with pillow python docs/make_demo.py
+"""
+import ctypes
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+import tkinter as tk
+import wave
+from ctypes import wintypes
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+DOCS = pathlib.Path(__file__).resolve().parent
+MODELS = pathlib.Path(os.environ["LOCALAPPDATA"]) / "VoiceOperator" / "models"
+TMP = pathlib.Path(tempfile.mkdtemp(prefix="voiceop-demo-"))
+os.environ["VOICE_OPERATOR_HOME"] = str(TMP)
+(TMP / "run").mkdir()
+(TMP / "config.json").write_text(json.dumps({"language": "en", "welcome_message": ""}), encoding="utf-8")
+sys.path.insert(0, str(DOCS.parent / "src"))
+
+import monitor_gui as gui      # noqa: E402
+import voice_common as vc      # noqa: E402
+from kokoro_onnx import Kokoro  # noqa: E402
+
+SR, FPS, W, H = 24000, 15, 1280, 720
+USER, CLAUDE = "am_michael", "af_heart"
+
+# (who, spoken text, text shown in the chat, caption)
+SCRIPT = [
+    ("user", "Claude, the login test is failing. Can you find out why?", None,
+     "Say “Claude, …” and the sentence lands in your chat"),
+    ("work", 2.2, "● Reading tests/test_login.py\n● Reading src/auth.py",
+     "Claude Code works as usual"),
+    ("claude", "Found it. The token expiry used less than, instead of less or equal. I fixed it, and all twelve tests pass.",
+     None, "…and answers out loud"),
+    ("user", "Claude, commit the fix.", None, "No keyboard needed"),
+    ("work", 1.6, "● git commit -m \"fix: token expiry check\"", "Claude Code works as usual"),
+    ("claude", "Done. The fix is committed.", None, "Speech recognition and voices run on your PC"),
+]
+
+vc.list_voices = lambda: [{"label": "Heart — Kokoro (more natural)", "engine": "kokoro", "voice": CLAUDE}]
+vc.get_choice = lambda: {"engine": "kokoro", "voice": CLAUDE}
+vc.active_session = lambda: "demo"
+vc.sessions_load = lambda: {"demo": {"transcript": "", "cwd": "my-project"}}
+vc.session_title = lambda path: "Fix login test"
+gui.bridge_pid = lambda: os.getpid()
+gui.ctl = lambda *a: None
+
+
+def font(size, bold=False, mono=False):
+    name = "consola.ttf" if mono else ("segoeuib.ttf" if bold else "segoeui.ttf")
+    return ImageFont.truetype(f"C:/Windows/Fonts/{name}", size)
+
+
+def envelope(audio, t):
+    i = int(t * SR)
+    chunk = audio[i:i + SR // 20]
+    return float(min(1.0, np.sqrt(np.mean(chunk ** 2)) * 6)) if len(chunk) else 0.0
+
+
+def grab(root):
+    """The window's own pixels (PrintWindow), so nothing else on the screen can end up in the video."""
+    u, g = ctypes.windll.user32, ctypes.windll.gdi32
+    for f in (u.GetAncestor, u.GetWindowDC, g.CreateCompatibleDC, g.CreateCompatibleBitmap, g.SelectObject):
+        f.restype = ctypes.c_void_p
+    hwnd = ctypes.c_void_p(u.GetAncestor(ctypes.c_void_p(root.winfo_id()), 2))
+    r = wintypes.RECT()
+    u.GetWindowRect(hwnd, ctypes.byref(r))
+    w, h = r.right - r.left, r.bottom - r.top
+    wdc = ctypes.c_void_p(u.GetWindowDC(hwnd))
+    mdc = ctypes.c_void_p(g.CreateCompatibleDC(wdc))
+    bmp = ctypes.c_void_p(g.CreateCompatibleBitmap(wdc, w, h))
+    g.SelectObject(mdc, bmp)
+    u.PrintWindow(hwnd, mdc, 2)
+    head = (ctypes.c_uint32 * 10)(40, w, ctypes.c_uint32(-h).value, 1 | 32 << 16, 0, 0, 0, 0, 0, 0)
+    buf = ctypes.create_string_buffer(w * h * 4)
+    g.GetDIBits(mdc, bmp, 0, h, buf, head, 0)
+    g.DeleteObject(bmp)
+    g.DeleteDC(mdc)
+    u.ReleaseDC(hwnd, wdc)
+    img = Image.frombuffer("RGB", (w, h), buf, "raw", "BGRX", 0, 1)
+    return img.crop((8, 0, w - 8, h - 8))          # invisible resize borders
+
+
+def wrap(d, text, f, width):
+    out = []
+    for para in text.split("\n"):
+        line = ""
+        for word in para.split():
+            if line and d.textlength(f"{line} {word}", font=f) > width:
+                out.append(line)
+                line = word
+            else:
+                line = f"{line} {word}".strip()
+        out.append(line)
+    return out
+
+
+def compose(window, chat, caption):
+    img = Image.new("RGB", (W, H), "#05060a")
+    d = ImageDraw.Draw(img)
+    d.text((40, 22), "Voice Operator for Claude Code", font=font(30, bold=True), fill="#eef1fb")
+    d.rounded_rectangle((40, 84, 624, 640), 12, fill="#14151b", outline="#2a2d3a")
+    d.text((60, 98), "Claude Code — chat", font=font(15, bold=True), fill="#8791b0")
+    y = 136
+    for who, text in chat:
+        f = font(16, mono=who == "work")
+        lines = wrap(d, text, f, 500)
+        hh = len(lines) * 24 + 16
+        if who != "work":
+            d.rounded_rectangle((60, y, 604, y + hh), 8, fill={"user": "#12341f", "claude": "#241a3f"}[who])
+        colour = {"user": "#baf5d0", "claude": "#dcc8ff", "work": "#8791b0"}[who]
+        for i, line in enumerate(lines):
+            d.text((74, y + 8 + i * 24), line, font=f, fill=colour)
+        y += hh + 12
+    window.thumbnail((592, 556))
+    img.paste(window, (648 + (592 - window.width) // 2, 84))
+    f = font(24, bold=True)
+    d.text(((W - d.textlength(caption, font=f)) / 2, 654), caption, font=f, fill="#c58bff")
+    note = "Scripted demo: real app window, simulated conversation, synthetic voices"
+    d.text((W - 40 - d.textlength(note, font=font(12)), 696), note, font=font(12), fill="#5b6378")
+    return img
+
+
+def main():
+    tts = Kokoro(str(MODELS / "kokoro-v1.0.onnx"), str(MODELS / "voices-v1.0.bin"))
+    steps = []
+    for who, what, shown, caption in SCRIPT:
+        if who == "work":
+            audio = np.zeros(int(what * SR), np.float32)
+        else:
+            audio, sr = tts.create(what, voice=USER if who == "user" else CLAUDE, speed=1.0, lang="en-us")
+            assert sr == SR
+            shown = what
+        steps.append((who, np.asarray(audio, np.float32), shown, caption))
+
+    ctypes.windll.shcore.SetProcessDpiAwareness(0)
+    root = tk.Tk()
+    gui.App(root)
+    root.geometry("592x556+40+40")
+
+    def state(**kw):
+        d = {"ts": time.time(), "window_until": 0, "level": 0.0, "in_speech": False, **kw}
+        tmp = vc.LIVE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d), encoding="utf-8")
+        try:
+            os.replace(tmp, vc.LIVE)
+        except OSError:
+            pass                    # the window is reading it: keep the previous frame's state
+
+    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+                           "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(TMP / "silent.mp4")],
+                          stdin=subprocess.PIPE)
+    chat, track, frames = [], [], 0
+    for _ in range(20):             # let the window paint its first "Listening" state
+        state(state="listening")
+        root.update()
+        time.sleep(0.05)
+    clock = time.time()
+
+    def frame(caption):
+        nonlocal frames, clock
+        frames += 1
+        clock += 1 / FPS            # real-time pacing: the window animates on its own timer
+        while time.time() < clock:
+            root.update()
+            time.sleep(0.005)
+        root.update()
+        ff.stdin.write(compose(grab(root), chat, caption).tobytes())
+
+    for who, audio, shown, caption in [("idle", np.zeros(SR, np.float32), "", SCRIPT[0][3])] + steps:
+        audio = np.concatenate([audio, np.zeros(int(0.7 * SR), np.float32)])
+        n = int(np.ceil(len(audio) / SR * FPS))
+        audio = np.pad(audio, (0, n * SR // FPS - len(audio)))
+        track.append(audio)
+        speech = len(audio) / SR - 0.7
+        if who == "claude":
+            chat.append((who, shown))
+            with open(vc.CONV, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"kind": who, "text": shown, "ts": time.time()}) + "\n")
+            env = [round(envelope(audio, i * 0.05), 3) for i in range(int(len(audio) / SR * 20))]
+            t0 = time.time()
+        if who == "work":
+            chat.append((who, shown))
+        for i in range(n):
+            t = i / FPS
+            if who == "user" and t < speech:
+                state(state="listening", in_speech=True, valid=True, checked=True, level=envelope(audio, t))
+            elif who == "claude" and t < speech:
+                state(state="speaking", out_env=env, out_t0=t0, out_dt=0.05, barge_in=True, output="Headphones")
+            elif who == "work":
+                state(state="transcribing" if t < 0.6 else "listening", valid=True)
+            else:
+                state(state="listening")
+            if who == "user" and abs(t - speech) < 0.5 / FPS:      # end of sentence: it reaches the chat
+                chat.append((who, shown))
+                with open(vc.CONV, "a", encoding="utf-8") as f:
+                    f.write(json.dumps({"kind": who, "text": shown, "ts": time.time()}) + "\n")
+            frame(caption)
+    ff.stdin.close()
+    assert ff.wait() == 0
+    root.destroy()
+
+    pcm = (np.clip(np.concatenate(track), -1, 1) * 32767).astype(np.int16)
+    with wave.open(str(TMP / "sound.wav"), "wb") as w:
+        w.setparams((1, 2, SR, 0, "NONE", ""))
+        w.writeframes(pcm.tobytes())
+    mp4, gif = DOCS / "demo.mp4", DOCS / "demo.gif"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(TMP / "silent.mp4"), "-i", str(TMP / "sound.wav"),
+                    "-c:v", "copy", "-c:a", "aac", "-shortest", "-movflags", "+faststart", str(mp4)], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vf",
+                    "fps=8,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer",
+                    str(gif)], check=True)
+    print(f"{frames} frames, {frames / FPS:.0f} s -> {mp4} ({mp4.stat().st_size // 1024} KB), {gif.name} ({gif.stat().st_size // 1024} KB)")
+
+
+if __name__ == "__main__":
+    main()

@@ -7,6 +7,10 @@ Riconoscimento (Whisper) e sintesi (Piper, Kokoro) girano sul tuo PC: **l'audio 
 
 È un plugin: si installa una volta e vale in tutti i progetti e repository che apri.
 
+![Demo: si parla a Claude Code e si sente la risposta](docs/demo.gif)
+
+▶ [Guardalo con l'audio](docs/demo.mp4). Demo sceneggiata (in inglese): finestra vera, conversazione simulata, voci sintetiche.
+
 ## Lingue
 
 | Codice | Lingua | Voci | | Codice | Lingua | Voci |
@@ -88,3 +92,7 @@ Dopo un aggiornamento che cambia i pacchetti, rilancia `setup.ps1`. Per rimuover
 ## Componenti di terze parti
 
 Modelli e pacchetti non sono inclusi nel repository: li scarica il setup, ciascuno con la propria licenza ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), [piper-tts](https://github.com/OHF-Voice/piper1-gpl) che è GPL, [voci Piper](https://huggingface.co/rhasspy/piper-voices), [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), [Silero VAD](https://github.com/snakers4/silero-vad)). Alcune voci limitano l'uso commerciale: controlla le loro schede.
+
+## Licenza
+
+[GPL-3.0-or-later](LICENSE), perché il motore vocale [Piper](https://github.com/OHF-Voice/piper1-gpl) è GPL. I modelli delle voci si scaricano dai rispettivi autori e mantengono le loro licenze, alcune solo per uso non commerciale.

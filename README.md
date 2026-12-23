@@ -9,6 +9,10 @@ It is a plugin: install it once and it works in every project and repository you
 
 Speaks and understands **10 languages**, including Hebrew and Arabic.
 
+![Demo: speaking to Claude Code and hearing the answer](docs/demo.gif)
+
+▶ [Watch with sound](docs/demo.mp4). Scripted demo: real app window, simulated conversation, synthetic voices.
+
 ## Languages
 
 | Code | Language | Voices | | Code | Language | Voices |
@@ -90,3 +94,7 @@ After an update that changes the packages, run `setup.ps1` again. To remove data
 ## Third-party components
 
 Models and packages are not included in the repository: the setup downloads them, each under its own license ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), [piper-tts](https://github.com/OHF-Voice/piper1-gpl) which is GPL, [Piper voices](https://huggingface.co/rhasspy/piper-voices), [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), [Silero VAD](https://github.com/snakers4/silero-vad)). Some voices restrict commercial use: check their model cards.
+
+## License
+
+[GPL-3.0-or-later](LICENSE), because the speech engine [Piper](https://github.com/OHF-Voice/piper1-gpl) is GPL. Voice models are downloaded from their authors and keep their own licenses, some of them for non-commercial use only.
