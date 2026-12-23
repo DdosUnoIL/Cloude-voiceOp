@@ -58,7 +58,7 @@ def focused_chat_tab():
     if len(parts) < 2 or parts[-1].strip().lower() != "visual studio code":
         return None
     tab = " - ".join(parts[:-2] if len(parts) > 2 else parts[:1]).strip().lower()
-    return tab if tab in known_tabs() else None
+    return tab if any(vc.tab_matches(tab, t) for t in known_tabs()) else None
 
 
 def focused_chat_is_listening():
@@ -70,8 +70,8 @@ def focused_chat_is_listening():
     reg = vc.sessions_load()
     if sid not in reg:
         return False
-    title = (vc.session_title(reg[sid].get("transcript", "")) or "claude code").strip().lower()
-    if title != tab:
+    title = vc.session_title(reg[sid].get("transcript", "")) or "claude code"
+    if not vc.tab_matches(tab, title):
         return False                      # la chat «attiva» per il Monitor non è quella col focus
     try:
         return time.time() - float((vc.RUN / f"watch.{sid}.alive").read_text()) < 10.0

@@ -303,6 +303,23 @@ def foreground_title():
         return ""
 
 
+def tab_matches(tab, title):
+    """La scheda `tab` è la chat `title`? VS Code tronca i nomi lunghi con «…» nel titolo della finestra."""
+    tab, title = tab.strip().lower(), title.strip().lower()
+    if tab.endswith("…"):
+        return len(tab) > 1 and title.startswith(tab[:-1].rstrip())
+    return tab == title
+
+
+def watcher_alive(sid):
+    """Il Monitor di quella chat batte ancora?"""
+    import time as _t
+    try:
+        return _t.time() - float((RUN / f"watch.{sid}.alive").read_text()) < 10.0
+    except (OSError, ValueError):
+        return False
+
+
 def active_session():
     """Id della chat a cui mandare il messaggio vocale = quella che l'operatore sta GUARDANDO.
     Il titolo della finestra in primo piano contiene il nome della scheda attiva («<nome chat> - <cartella> - Visual Studio Code»):
@@ -317,11 +334,11 @@ def active_session():
     def folder(v):
         return os.path.basename(str(v.get("cwd", "")).rstrip("\\/")).lower()
 
-    cand = [s for s, v in reg.items() if folder(v) and folder(v) in title]
+    cand = [s for s, v in reg.items() if folder(v) and f" - {folder(v)} - visual studio code" in " - " + title]
     if len(cand) > 1:                                  # più chat nella stessa finestra: la scheda attiva le distingue
         tab = title.split(" - " + folder(reg[cand[0]]))[0].strip()
-        named = [s for s in cand if session_title(reg[s].get("transcript", "")).lower() == tab and tab]
+        named = [s for s in cand if tab and tab_matches(tab, session_title(reg[s].get("transcript", "")))]
         generic = [s for s in cand if not session_title(reg[s].get("transcript", ""))] if tab in ("claude code", "") else []
         cand = named or generic or cand
-    pool = cand or list(reg)
+    pool = cand or [s for s in reg if watcher_alive(s)] or list(reg)   # mai una chat chiusa se un'altra ascolta
     return max(pool, key=lambda s: reg[s].get("active", 0))
