@@ -95,4 +95,4 @@ Modelli e pacchetti non sono inclusi nel repository: li scarica il setup, ciascu
 
 ## Licenza
 
-[GPL-3.0-or-later](LICENSE), perché il motore vocale [Piper](https://github.com/OHF-Voice/piper1-gpl) è GPL. I modelli delle voci si scaricano dai rispettivi autori e mantengono le loro licenze, alcune solo per uso non commerciale.
+Copyright © 2026 Daniel ([DdosUnoIL](https://github.com/DdosUnoIL)). [GPL-3.0-or-later](LICENSE), perché il motore vocale [Piper](https://github.com/OHF-Voice/piper1-gpl) è GPL. I modelli delle voci si scaricano dai rispettivi autori e mantengono le loro licenze, alcune solo per uso non commerciale.

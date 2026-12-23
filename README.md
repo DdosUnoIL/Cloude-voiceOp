@@ -97,4 +97,4 @@ Models and packages are not included in the repository: the setup downloads them
 
 ## License
 
-[GPL-3.0-or-later](LICENSE), because the speech engine [Piper](https://github.com/OHF-Voice/piper1-gpl) is GPL. Voice models are downloaded from their authors and keep their own licenses, some of them for non-commercial use only.
+Copyright © 2026 Daniel ([DdosUnoIL](https://github.com/DdosUnoIL)). [GPL-3.0-or-later](LICENSE), because the speech engine [Piper](https://github.com/OHF-Voice/piper1-gpl) is GPL. Voice models are downloaded from their authors and keep their own licenses, some of them for non-commercial use only.
