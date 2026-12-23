@@ -1,0 +1,70 @@
+# Specifiche — Voice Operator 1.0.0
+
+## Scopo
+
+Conversare a voce con Claude Code, in qualsiasi progetto, senza inviare audio fuori dal computer.
+
+## Requisiti funzionali
+
+| ID | Requisito |
+|---|---|
+| F1 | Riconoscere il parlato italiano in locale e consegnare il testo alla chat attiva |
+| F2 | Accettare solo frasi con parola di attivazione (o dentro la finestra di conversazione) |
+| F3 | Pronunciare il solo paragrafo marcato `🔊` delle risposte |
+| F4 | Raccontare a voce le azioni in corso (disattivabile) |
+| F5 | Permettere di interrompere la voce parlando |
+| F6 | Ignorare la propria eco e le frasi inventate su rumore o silenzio |
+| F7 | Gestire più chat: parla e riceve solo quella agganciata e attiva |
+| F8 | Finestra di stato con cronologia e scelta della voce |
+| F9 | Installazione come plugin valido per tutti i progetti |
+
+## Requisiti non funzionali
+
+- Privacy: nessun audio inviato in rete. La rete serve solo per installazione e download dei modelli.
+- Gli hook non devono mai bloccare Claude Code: ogni errore va in `run\hook.log` e l'uscita è 0. Senza setup non fanno nulla.
+- Nessun ripiego silenzioso: se un modello o un dispositivo manca, l'errore compare nel log.
+- Piattaforma: Windows 10/11, Python 3.11.
+
+## Architettura
+
+```text
+microfono -> bridge.py (VAD Silero -> Whisper) -> run/inbox.txt -> watch_inbox.py (Monitor) -> Claude
+Claude -> hook Stop / PreToolUse -> run/speak/*.txt -> bridge.py (Piper o Kokoro) -> altoparlanti
+bridge.py -> run/live.json, run/conversation.jsonl -> monitor_gui.py
+```
+
+Un solo processo (`bridge.py`) gestisce ingresso e uscita audio, così sa quando sta parlando e può scartare la propria eco. I processi comunicano tramite file in `run`.
+
+## File
+
+| File | Ruolo |
+|---|---|
+| `.claude-plugin/plugin.json`, `marketplace.json` | manifest del plugin e del marketplace |
+| `hooks/hooks.json` | registrazione dei tre hook |
+| `skills/voce/SKILL.md` | istruzioni per Claude |
+| `scripts/setup.ps1` | installazione per l'utente |
+| `scripts/voice.ps1` | avvio, arresto, stato |
+| `src/bridge.py` | ponte audio |
+| `src/voice_common.py` | percorsi, configurazione, sessioni |
+| `src/hook_prompt.py` | aggancia la chat e chiede di avviare il Monitor |
+| `src/hook_pretool.py` | aggancio esplicito (`claim`) e narrazione |
+| `src/hook_stop.py` | pronuncia il paragrafo `🔊` |
+| `src/watch_inbox.py` | consegna le frasi alla sessione |
+| `src/typer.py` | digita la frase nella chat in primo piano |
+| `src/monitor_gui.py` | finestra |
+| `src/speak_cli.py`, `selftest.py` | prova voce, autotest |
+
+## Dati per utente
+
+`%LOCALAPPDATA%\VoiceOperator` (sostituibile con la variabile `VOICE_OPERATOR_HOME`): `.venv`, `models`, `config.json`, `run`. Stanno fuori dal plugin, così gli aggiornamenti non li cancellano.
+
+## Sicurezza
+
+- Le trascrizioni sono input non affidabile: possono essere errate o provenire da altre persone nella stanza. La skill impone conferma esplicita per azioni distruttive o verso l'esterno.
+- Chiunque possa farsi sentire dal microfono può inviare un comando con la parola di attivazione: spegnere la voce in ambienti condivisi.
+- `typer.py` invia tasti solo se la finestra in primo piano è VS Code su una chat nota.
+- La cronologia in `run` è in chiaro.
+
+## Verifica
+
+`src/selftest.py`: sintetizza tre frasi, le ritrascrive e stampa tempi ed errore per parola. Usa audio sintetico: prova la catena, non l'accuratezza sul parlato reale.

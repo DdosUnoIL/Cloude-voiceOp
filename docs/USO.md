@@ -1,0 +1,71 @@
+# Istruzioni d'uso
+
+## In chat
+
+| Scrivi o di' | Effetto |
+|---|---|
+| `attiva la voce` | accende il ponte vocale e aggancia la chat |
+| `Claude, …` | manda la frase alla chat attiva |
+| `stop voce` | spegne |
+| `installa la voce` | esegue il setup |
+
+La skill si può richiamare anche con `/voice-operator:voce`.
+
+Ogni frase deve **iniziare con "Claude"**; dopo un'attivazione si può continuare per 25 secondi senza ripeterlo. Mentre Claude parla puoi interromperlo dicendo "Claude".
+
+La chat **attiva** è quella in primo piano in VS Code; se stai guardando altro, l'ultima in cui hai scritto.
+
+## Finestra Voice Operator
+
+Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra lo stato, l'onda del volume, la cronologia (più recente in alto), la chat attiva. Da qui scegli la voce (Paola, Riccardo, Sara, Nicola), la provi, accendi e spegni, attivi "Racconta cosa faccio". Chiudere la finestra non spegne la voce.
+
+## Comandi diretti
+
+`scripts\voice.ps1 status | start | stop | gui | devices | say "testo"`
+
+Autotest senza microfono:
+
+```powershell
+& "$env:LOCALAPPDATA\VoiceOperator\.venv\Scripts\python.exe" src\selftest.py
+```
+
+## Configurazione
+
+File `%LOCALAPPDATA%\VoiceOperator\config.json`. Basta scrivere le voci da cambiare, poi `stop` e `start`.
+
+| Chiave | Predefinito | Significato |
+|---|---|---|
+| `mic`, `speaker` | `""` | parte del nome del dispositivo; vuoto = predefinito di Windows |
+| `whisper_model` | `large-v3-turbo` (CPU: `small`) | modello di riconoscimento |
+| `whisper_device`, `whisper_compute` | `cuda`, `float16` (CPU: `cpu`, `int8`) | dove gira Whisper |
+| `language` | `it` | lingua del riconoscimento (le voci installate sono italiane) |
+| `wake_words` | `claude` e varianti | parole di attivazione |
+| `conversation_window_s` | `25` | secondi in cui parlare senza parola di attivazione |
+| `voice_speed` | `1.0` | maggiore = più lenta |
+| `barge_in` | `auto` | interruzione a voce |
+| `silence_end_s` | `0.9` | pausa che chiude la frase |
+| `ack_phrases` | 4 frasi | conferma alla ricezione; `[]` = nessuna |
+| `welcome_message` | saluto | detto all'apertura della finestra; `""` = nessuno |
+| `type_into_focus` | `true` | digita nella chat in primo piano se non ha l'ascolto attivo |
+| `prompt_hint` | contesto tecnico | parole del tuo dominio, aiuta il riconoscimento |
+
+L'elenco completo è in `DEFAULT_CFG`, in [voice_common.py](../src/voice_common.py).
+
+## Problemi frequenti
+
+| Sintomo | Cosa fare |
+|---|---|
+| `NON INSTALLATO` | eseguire `setup.ps1` |
+| Il ponte non parte | `voice.ps1 status` mostra le ultime righe di log e gli errori |
+| Errore CUDA | rilanciare con `-Cpu` e impostare `whisper_device: cpu`, `whisper_compute: int8` |
+| Non mi sente | `voice.ps1 devices`, poi impostare `mic` |
+| Frasi ignorate | iniziare con "Claude"; guardare `run\bridge.log` |
+| Claude non risponde a voce | la chat deve essere agganciata (`attiva la voce`) e il plugin abilitato |
+| Si sente due volte | c'è una vecchia installazione con hook in `~/.claude/settings.json`: rimuoverli |
+
+## Limiti
+
+- Solo Windows.
+- Un microfono lontano peggiora molto il riconoscimento.
+- Rumore di fondo (TV) può produrre frasi spurie: le filtra in parte la parola di attivazione.
+- Cuffie Bluetooth: usare il loro microfono abbassa la qualità audio; meglio un altro microfono.

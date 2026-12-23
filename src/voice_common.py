@@ -1,0 +1,297 @@
+"""Voce per Claude Code — parti comuni (percorsi, configurazione, DLL CUDA).
+
+Il codice vive nel plugin (CODE); modelli, configurazione e stato vivono in DATA, fuori dal plugin,
+così un aggiornamento non li cancella. DATA = %LOCALAPPDATA%\\VoiceOperator (o la variabile VOICE_OPERATOR_HOME).
+Tutto il riconoscimento e la sintesi vocale girano in locale: l'audio non esce dal PC.
+"""
+import json
+import os
+import pathlib
+
+CODE = pathlib.Path(__file__).resolve().parent
+HOME = pathlib.Path(os.environ.get("VOICE_OPERATOR_HOME")
+                    or pathlib.Path(os.environ.get("LOCALAPPDATA") or pathlib.Path.home() / "AppData" / "Local") / "VoiceOperator")
+RUN = HOME / "run"
+SPEAK_DIR = RUN / "speak"
+INBOX = RUN / "inbox.txt"          # righe "[voce] testo" seguite dal Monitor di Claude
+HISTORY = RUN / "history.jsonl"    # storico completo (con orari)
+LOG = RUN / "bridge.log"
+PIDFILE = RUN / "bridge.pid"
+STATUS = RUN / "status.json"
+CONV = RUN / "conversation.jsonl"  # cronologia completa (tu, Claude, scartate): la legge la finestra Voice Operator
+LIVE = RUN / "live.json"          # stato in tempo reale per la finestra Voice Operator
+
+DEFAULT_CFG = {
+    # Parole di attivazione: la frase deve INIZIARE con una di queste (varianti tipiche di Whisper incluse).
+    "wake_words": ["claude", "clod", "clode", "klaud", "operatore", "cloud", "cloudpro", "closed", "claudio"],   # varianti con cui Whisper sente «Claude» (misurate nel log)
+    # Dopo un'attivazione (o dopo che Claude ha finito di parlare) si può continuare senza ridirla.
+    "conversation_window_s": 25,
+    "mic": "",                      # sottostringa del nome dispositivo; vuoto = predefinito di Windows
+    "speaker": "",                  # idem per l'uscita
+    "whisper_model": "large-v3-turbo",
+    "whisper_device": "cuda",       # "cuda" | "cpu" (nessun ripiego automatico: se fallisce lo dice)
+    "whisper_compute": "float16",
+    "language": "it",
+    "voice_model": "it_IT-paola-medium.onnx",
+    "voice_speed": 1.0,             # >1 = più lento (length_scale di Piper)
+    # Barge-in: ascolta anche mentre Claude parla e lo interrompe. SOLO con cuffia chiusa (con gli altoparlanti si sentirebbe da solo).
+    "barge_in": "auto",             # "auto" = attivo solo se l'uscita corrente è una cuffia; true/false = forzato
+    "barge_in_chunks": 8,           # blocchi da 32 ms di voce continua = ~0,25 s
+    "max_no_speech_prob": 0.6,       # sopra: probabilmente non è parlato
+    "min_avg_logprob": -1.0,         # sotto: Whisper non è sicuro di ciò che ha capito
+    "prefix_check_s": 1.0,           # dopo quanti secondi di voce si controlla se c'è «Claude» (l'onda parte solo se valido)
+    "phantoms": ["grazie", "grazie a tutti", "grazie mille", "grazie a voi", "grazie per la visione", "ciao", "ciao a tutti", "a presto", "alla prossima", "buona visione", "sottotitoli", "sottotitoli creati dalla comunità amara org", "amara org", "iscriviti al canale", "ok", "mh", "mhm", "eh"],   # frasi che Whisper inventa su rumore/silenzio: mai trattate come tue
+    "type_into_focus": True,     # se la chat col focus NON ha un ascolto attivo, digito io la frase (solo con «Claude» all'inizio; solo se la scheda attiva è una chat)
+    "speaker_barge": True,      # casse: interrompi parlando sopra la mia voce (trascrivo il microfono e confronto con ciò che dico)
+    "spk_min_rms": 0.01,
+    "ack_phrases": ["Ricevuto.", "Ok, ci penso.", "Capito.", "Subito."],   # detti appena arriva un tuo messaggio valido; lista vuota = nessuna conferma
+    "welcome_message": "Ciao, benvenuto in Voice Operator. Possiamo iniziare a lavorare insieme.",   # detto all'apertura della finestra; vuoto = nessun saluto
+    "vad_threshold": 0.5,
+    "silence_end_s": 0.9,           # pausa che chiude la frase
+    "min_speech_s": 0.4,
+    "max_speech_s": 30.0,
+    "prompt_hint": "Conversazione tecnica in italiano tra uno sviluppatore e il suo assistente Claude, "
+                   "su codice, file, test, errori, plugin.",
+}
+
+
+def cfg():
+    c = dict(DEFAULT_CFG)
+    p = HOME / "config.json"
+    if p.exists():
+        c.update(json.loads(p.read_text(encoding="utf-8-sig")))   # tollera il BOM di Blocco note/PowerShell
+    return c
+
+
+def add_cuda_dlls():
+    """Rende visibili a ctranslate2 le DLL cuBLAS/cuDNN installate nel venv (pacchetti nvidia-*)."""
+    import site
+    roots = [pathlib.Path(p) for p in site.getsitepackages()]
+    for r in roots:
+        nv = r / "nvidia"
+        if nv.is_dir():
+            for b in nv.glob("*/bin"):
+                os.add_dll_directory(str(b))
+                os.environ["PATH"] = str(b) + os.pathsep + os.environ.get("PATH", "")
+
+
+def pid_alive(pid):
+    """Il processo `pid` esiste? (os.kill(pid, 0) NON funziona su Windows: solleva SystemError.)"""
+    import ctypes
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, int(pid))      # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
+    finally:
+        k.CloseHandle(h)
+
+
+def enqueue_speech(text, dedupe_s=90):   # dedupe_s=0: parla sempre (es. pulsante Prova)
+    """Accoda `text` alla voce. Lo stesso testo entro `dedupe_s` secondi parla UNA volta sola
+    (aggancio Stop e comando `say` possono scattare entrambi per la stessa risposta)."""
+    import hashlib
+    import time as _t
+    text = (text or "").strip()
+    if not text:
+        return False
+    h = hashlib.sha1(text.encode("utf-8")).hexdigest()
+    mark = RUN / "last-spoken.json"
+    try:
+        m = json.loads(mark.read_text(encoding="utf-8"))
+        if m.get("sha1") == h and _t.time() - m.get("ts", 0) < dedupe_s:
+            return False
+    except (OSError, ValueError):
+        pass
+    RUN.mkdir(exist_ok=True)
+    SPEAK_DIR.mkdir(exist_ok=True)
+    mark.write_text(json.dumps({"sha1": h, "ts": _t.time()}), encoding="utf-8")
+    tmp = SPEAK_DIR / f"{_t.time_ns()}.tmp"
+    tmp.write_text(text, encoding="utf-8")
+    tmp.rename(tmp.with_suffix(".txt"))
+    return True
+
+
+HEADPHONE_KEYS = ("cuffi", "headphone", "headset", "auricolar", "wh-1000", "airpods", "buds", "earbud")
+
+
+def default_output_name():
+    """Nome dell'uscita audio predefinita di Windows ADESSO (cambia quando si collegano le cuffie)."""
+    import comtypes
+    from pycaw.pycaw import AudioUtilities
+    comtypes.CoInitialize()
+    return AudioUtilities.GetSpeakers().FriendlyName
+
+
+def match_output(friendly):
+    """Indice PortAudio (preferendo MME) dell'uscita con quel nome, o None se PortAudio non la conosce ancora."""
+    import sounddevice as sd
+    f = friendly.lower()
+    best = None
+    for i, d in enumerate(sd.query_devices()):
+        if d["max_output_channels"] <= 0:
+            continue
+        n = d["name"].lower()
+        if f == n or f.startswith(n[:25]) and n[:25] in f:
+            if d["hostapi"] == 0:
+                return i
+            best = best if best is not None else i
+    return best
+
+
+def is_headphones(name):
+    n = (name or "").lower()
+    return any(k in n for k in HEADPHONE_KEYS)
+
+
+def conv_append(kind, text):
+    """Aggiunge una voce alla cronologia. kind: user | claude | discarded | note."""
+    import time as _t
+    RUN.mkdir(exist_ok=True)
+    with open(CONV, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": _t.time(), "kind": kind, "text": text}, ensure_ascii=False) + "\n")
+
+
+CHOICE = RUN / "voice-choice.json"
+KOKORO_VOICES = [("if_sara", "Sara"), ("im_nicola", "Nicola")]
+
+
+def list_voices():
+    """Voci selezionabili dal menu: [{label, engine, voice}]. Piper = file .onnx in models/, Kokoro = voci italiane del modello."""
+    out = []
+    for p in sorted((HOME / "models").glob("it_*.onnx")):
+        if p.with_suffix(".onnx.json").exists():
+            nome = p.stem.split("-")[1].capitalize()
+            q = p.stem.split("-")[-1]
+            out.append({"label": f"{nome} — Piper ({q})", "engine": "piper", "voice": p.name})
+    if (HOME / "models" / "kokoro-v1.0.onnx").exists():
+        for v, nome in KOKORO_VOICES:
+            out.append({"label": f"{nome} — Kokoro (più naturale)", "engine": "kokoro", "voice": v})
+    return out
+
+
+def get_choice():
+    try:
+        d = json.loads(CHOICE.read_text(encoding="utf-8-sig"))
+        if d.get("engine") in ("piper", "kokoro") and d.get("voice"):
+            return d
+    except (OSError, ValueError):
+        pass
+    return {"engine": "piper", "voice": cfg()["voice_model"]}
+
+
+def set_choice(engine, voice):
+    RUN.mkdir(exist_ok=True)
+    CHOICE.write_text(json.dumps({"engine": engine, "voice": voice}), encoding="utf-8")
+
+
+def ensure_dirs():
+    RUN.mkdir(exist_ok=True)
+    SPEAK_DIR.mkdir(exist_ok=True)
+
+
+def find_device(substr, kind):
+    """Indice del dispositivo audio il cui nome contiene `substr` (kind: 'input'|'output'). None = predefinito."""
+    if not substr:
+        return None
+    import sounddevice as sd
+    key = "max_input_channels" if kind == "input" else "max_output_channels"
+    for i, d in enumerate(sd.query_devices()):
+        if d[key] > 0 and substr.lower() in d["name"].lower():
+            return i
+    raise RuntimeError(f"Dispositivo audio '{substr}' ({kind}) non trovato: usa `voice.ps1 devices`.")
+
+
+# ---- sessioni Claude agganciate alla voce + scelta della chat ATTIVA (a cui va il messaggio vocale) ----
+SESSIONS = RUN / "sessions.json"
+
+
+def sessions_load():
+    try:
+        d = json.loads(SESSIONS.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _sessions_save(d):
+    RUN.mkdir(exist_ok=True)
+    tmp = SESSIONS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, SESSIONS)
+
+
+def session_claim(sid, cwd="", transcript=""):
+    """Aggancia la sessione `sid` (cartella `cwd`, file di trascrizione `transcript`) alla voce: può parlare e ricevere i messaggi vocali."""
+    import time as _t
+    d = sessions_load()
+    now = _t.time()
+    old = d.get(sid, {})
+    d[sid] = {"cwd": cwd or old.get("cwd", ""), "transcript": transcript or old.get("transcript", ""), "claimed": now, "active": now}
+    _sessions_save(d)
+
+
+def session_touch(sid, cwd="", transcript=""):
+    """L'operatore ha scritto in questa chat: è la chat «selezionata» (solo se già agganciata)."""
+    import time as _t
+    d = sessions_load()
+    if sid in d:
+        d[sid]["active"] = _t.time()
+        if cwd:
+            d[sid]["cwd"] = cwd
+        if transcript:
+            d[sid]["transcript"] = transcript
+        _sessions_save(d)
+
+
+def session_title(transcript):
+    """Nome che Claude Code dà alla chat (è quello che compare nella scheda e nel titolo della finestra). '' = chat senza nome."""
+    import re as _re
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 400_000))
+            tail = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+    m = _re.findall(r'"type":"(?:ai-title|custom-title)"[^}]*?"(?:aiTitle|customTitle)":"((?:[^"\\]|\\.)*)"', tail)
+    return json.loads('"' + m[-1] + '"') if m else ""
+
+
+def foreground_title():
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        h = u.GetForegroundWindow()
+        n = u.GetWindowTextLengthW(h)
+        buf = ctypes.create_unicode_buffer(n + 1)
+        u.GetWindowTextW(h, buf, n + 1)
+        return buf.value
+    except Exception:
+        return ""
+
+
+def active_session():
+    """Id della chat a cui mandare il messaggio vocale = quella che l'operatore sta GUARDANDO.
+    Il titolo della finestra in primo piano contiene il nome della scheda attiva («<nome chat> - <cartella> - Visual Studio Code»):
+    fra le sessioni agganciate scelgo quella con la cartella e il nome della chat uguali (le chat ancora senza nome si
+    mostrano come «Claude Code»). A pari merito, o se la finestra in primo piano non c'entra (parli senza guardare lo
+    schermo), l'ultima chat in cui l'operatore ha scritto. Nessuna agganciata -> None."""
+    reg = sessions_load()
+    if not reg:
+        return None
+    title = foreground_title().lower()
+
+    def folder(v):
+        return os.path.basename(str(v.get("cwd", "")).rstrip("\\/")).lower()
+
+    cand = [s for s, v in reg.items() if folder(v) and folder(v) in title]
+    if len(cand) > 1:                                  # più chat nella stessa finestra: la scheda attiva le distingue
+        tab = title.split(" - " + folder(reg[cand[0]]))[0].strip()
+        named = [s for s in cand if session_title(reg[s].get("transcript", "")).lower() == tab and tab]
+        generic = [s for s in cand if not session_title(reg[s].get("transcript", ""))] if tab in ("claude code", "") else []
+        cand = named or generic or cand
+    pool = cand or list(reg)
+    return max(pool, key=lambda s: reg[s].get("active", 0))

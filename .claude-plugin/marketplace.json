@@ -1,0 +1,12 @@
+{
+  "name": "cloude-voiceop",
+  "owner": { "name": "DdosUnoIL" },
+  "description": "Marketplace di Voice Operator per Claude Code",
+  "plugins": [
+    {
+      "name": "voice-operator",
+      "source": "./",
+      "description": "Parla con Claude Code a voce, tutto in locale (Whisper + Piper/Kokoro). Windows."
+    }
+  ]
+}

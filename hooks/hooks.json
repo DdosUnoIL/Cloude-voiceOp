@@ -1,0 +1,41 @@
+{
+  "description": "Voice Operator: aggancio chat, narrazione e risposta a voce. Senza setup gli hook non fanno nulla.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "py=\"${VOICE_OPERATOR_HOME:-$LOCALAPPDATA/VoiceOperator}/.venv/Scripts/python.exe\"; [ -x \"$py\" ] || exit 0; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/src/hook_prompt.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "py=\"${VOICE_OPERATOR_HOME:-$LOCALAPPDATA/VoiceOperator}/.venv/Scripts/python.exe\"; [ -x \"$py\" ] || exit 0; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/src/hook_pretool.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "py=\"${VOICE_OPERATOR_HOME:-$LOCALAPPDATA/VoiceOperator}/.venv/Scripts/python.exe\"; [ -x \"$py\" ] || exit 0; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/src/hook_stop.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
