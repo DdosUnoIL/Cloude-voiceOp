@@ -1,6 +1,6 @@
 [English](README.md) · **Italiano**
 
-# Voice Operator per Claude Code
+# Voice Operator per Claude Code in VS Code
 
 Parla con Claude Code a voce: tu dici "Claude, …", la frase arriva nella chat, Claude lavora e ti risponde a voce.
 Riconoscimento (Whisper) e sintesi (Piper, Kokoro) girano sul tuo PC: **l'audio non esce dal computer**. Il testo trascritto arriva a Claude come un normale messaggio.
@@ -28,7 +28,7 @@ La parola di attivazione è sempre "Claude", pronunciata nella tua lingua. Le tr
 ## Requisiti
 
 - Windows 10 o 11
-- [Claude Code](https://code.claude.com), da terminale o estensione VS Code
+- [VS Code](https://code.visualstudio.com) con l'estensione [Claude Code](https://code.claude.com). È la configurazione per cui è fatto e su cui è provato; Claude Code da solo nel terminale non è stato provato
 - [Git for Windows](https://git-scm.com/download/win) (gli hook usano Git Bash)
 - Python 3.11 oppure [uv](https://docs.astral.sh/uv/)
 - Microfono e altoparlanti o cuffie

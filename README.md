@@ -1,6 +1,6 @@
 **English** · [Italiano](README.it.md)
 
-# Voice Operator for Claude Code
+# Voice Operator for Claude Code in VS Code
 
 Talk to Claude Code: say "Claude, …", the sentence lands in your chat, Claude works and answers out loud.
 Speech recognition (Whisper) and speech synthesis (Piper, Kokoro) run on your PC: **audio never leaves your computer**. The transcribed text reaches Claude as a normal message.
@@ -30,7 +30,7 @@ The wake word is always "Claude", as pronounced in your language. Translations o
 ## Requirements
 
 - Windows 10 or 11
-- [Claude Code](https://code.claude.com), terminal or VS Code extension
+- [VS Code](https://code.visualstudio.com) with the [Claude Code](https://code.claude.com) extension. This is the setup it is built for and tested on; Claude Code in a plain terminal has not been tested
 - [Git for Windows](https://git-scm.com/download/win) (the hooks run in Git Bash)
 - Python 3.11 or [uv](https://docs.astral.sh/uv/)
 - Microphone and speakers or headphones
