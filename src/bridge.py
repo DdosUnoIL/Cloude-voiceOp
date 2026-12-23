@@ -44,7 +44,12 @@ def log(msg):
     print(line, flush=True)
 
 
+talking = threading.Event()         # c'è una frase in corso di lettura (compreso il riavvio audio che la precede)
+
+
 def set_status(state, **extra):
+    if state == "listening" and talking.is_set():     # il microfono che riparte non deve spegnere onda e colore di chi parla
+        state = "speaking"
     d = {"pid": os.getpid(), "state": state, "ts": time.time(), **extra}
     vc.STATUS.write_text(json.dumps(d), encoding="utf-8")
     write_live(state)
@@ -243,14 +248,19 @@ def speaker_loop():
                 p.unlink(missing_ok=True)
             if text:
                 log(f"PARLA: {text[:160]}")
+                talking.set()
                 set_status("speaking")
-                say(text)
+                try:
+                    say(text)
+                finally:
+                    talking.clear()
                 if interrupt.is_set():            # presa di parola: scarta il resto di ciò che stava per dire
                     for q in vc.SPEAK_DIR.glob("*.txt"):
                         q.unlink(missing_ok=True)
                     log("INTERROTTO dall'operatore: scartata la coda vocale")
                     vc.conv_append("note", T["interrupted"])
                     interrupt.clear()
+                    set_status("listening")
                     break
                 set_status("listening")
         time.sleep(0.25)
