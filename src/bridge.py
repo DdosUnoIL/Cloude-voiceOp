@@ -91,7 +91,7 @@ def echo_like(text):
     """True se la frase sentita è (in gran parte) ciò che Claude ha appena detto: eco delle casse nel microfono.
     Misura: quante parole sentite compaiono, nello stesso ordine, in una mia frase recente."""
     w = norm(text)
-    if not w:
+    if not w or vc.is_headphones(out_name):     # in cuffia il microfono non mi sente: ripetere le mie parole è lecito
         return False
     now = time.time()
     for ts, sw in recent_spoken:
