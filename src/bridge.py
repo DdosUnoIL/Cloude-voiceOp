@@ -276,12 +276,12 @@ CH = vad.chunk_samples() if callable(vad.chunk_samples) else vad.chunk_samples
 in_dev = vc.find_device(C["mic"], "input")
 
 
-def deliver(text):
+def deliver(text, woke_early=False):     # woke_early: «Claude» già riconosciuto nel primo secondo
     global window_until
     words = norm(text)
     if not words:
         return
-    if phantom(text) and not strip_wake(text)[1]:
+    if phantom(text) and not (woke_early or strip_wake(text)[1]):
         log(f"SCARTATO (frase inventata dal riconoscimento): {text[:100]}")
         LIVE.update(heard=text, heard_ts=time.time(), outcome="discarded")
         return
@@ -291,6 +291,7 @@ def deliver(text):
         return
     in_window = time.time() < window_until
     rest, woke = strip_wake(text)
+    woke = woke or woke_early           # la trascrizione intera a volte perde o storpia il nome
     if not (woke or in_window):
         log(f"SCARTATO (nessuna attivazione): {text[:100]}")
         LIVE.update(heard=text, heard_ts=time.time(), outcome="discarded")
@@ -360,6 +361,7 @@ def listen_loop():
     n_live = 0
     buf, in_speech, silence, speech_chunks, barge = [], False, 0, 0, 0
     checked = False                    # verdetto 'messaggio valido?' già dato per la frase in corso
+    early = False                      # «Claude» riconosciuto all'inizio della frase in corso
     chk_n = 0                          # tentativi di cercare «Claude» nella frase in corso
     LIVE.update(valid=False, checked=False)
     sil_max = int(C["silence_end_s"] * SR / CH)
@@ -430,7 +432,7 @@ def listen_loop():
                     buf = list(pre)
                     ok = time.time() < window_until            # conversazione aperta = valido subito; altrimenti decide la parola di attivazione
                     checked = ok; LIVE.update(valid=ok, checked=ok)
-                    chk_n = 0
+                    chk_n, early = 0, False
             else:
                 buf.append(chunk)
                 if p >= C["vad_threshold"]:
@@ -445,6 +447,7 @@ def listen_loop():
                     except Exception as e:
                         log(f"ERRORE trascrizione prefisso: {e!r}"); head = ""
                     ok = strip_wake(head)[1]
+                    early = early or ok
                     chk_n += 1
                     log(f"PREFISSO ({dur:.1f}s): {head[:60]} -> {'valido' if ok else 'ignorato'}")
                     # senza «Claude» si riprova ogni secondo (fino a 5 volte): il primo secondo può essere un'allucinazione di Whisper
@@ -460,7 +463,7 @@ def listen_loop():
                             log(f"ERRORE trascrizione: {e!r}")
                             text = ""
                         log(f"HEARD ({time.time()-t0:.1f}s, {dur:.1f}s audio): {text}")
-                        deliver(text)
+                        deliver(text, early)
                         set_status("listening")
                     buf, in_speech, silence, speech_chunks = [], False, 0, 0
                     checked = False; LIVE.update(valid=False, checked=False)
