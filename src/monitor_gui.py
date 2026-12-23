@@ -112,6 +112,18 @@ def fit_line(text, width, measure, sizes=(10, 9, 8, 7)):
     return "…", size
 
 
+def one_line(text, width, measure):
+    """La frase su una riga sola: se non sta in `width` pixel si taglia in coda con «…»."""
+    text = " ".join(text.split())
+    if measure(text) <= width:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:                      # il prefisso più lungo che ci sta
+        mid = (lo + hi + 1) // 2
+        lo, hi = (mid, hi) if measure(text[:mid] + "…") <= width else (lo, mid - 1)
+    return text[:lo].rstrip() + "…"
+
+
 class App:
     COLORS = {"off": "#ff5c6c", "loading": "#ffc247", "idle": "#35e0c2", "hear": "#3dff9a",
               "think": "#5b9bff", "talk": "#c58bff", "stuck": "#ffa24a"}
@@ -162,6 +174,12 @@ class App:
         self.wave = tk.Canvas(card, height=260, bg=CARD, highlightthickness=0)       # l'altezza segue la finestra (on_resize)
         self.wave.grid(row=0, column=0, sticky="nswe", padx=2, pady=2)
         self.card = card
+        # l'ultima frase detta (tua o di Claude), su una riga: si vede con la cronologia chiusa
+        self.last_font = tkfont.Font(family=FONT, size=9)
+        self.last = tk.Label(card, font=self.last_font, bg=CARD, fg=MUTED, anchor="w", width=1, padx=8)
+        self.last.grid(row=1, column=0, sticky="we", pady=(0, 4))
+        self.last.bind("<Configure>", lambda e: self.show_last())
+        self.last_text = ""
 
         # --- cronologia a «fumetti» (la più recente in alto) ---
         hf = tk.Frame(root, bg=BG)
@@ -307,6 +325,7 @@ class App:
             head_lbl.config(text=("▾  " if self.open[key] else "▸  ") + self.t[key])
             body.grid() if self.open[key] else body.grid_remove()
         hist = self.open["history"]
+        self.last.grid_remove() if hist else self.last.grid()
         self.root.rowconfigure(1, weight=0 if hist else 1)
         self.root.rowconfigure(3, weight=1 if hist else 0)
         self.card.grid_configure(sticky="we" if hist else "nswe")
@@ -344,6 +363,8 @@ class App:
         except OSError:
             pass
         self.conv_pos = 0
+        self.last_text = ""
+        self.show_last()
         self.hist.config(state="normal")
         self.hist.delete("1.0", "end")
         self.hist.config(state="disabled")
@@ -407,6 +428,10 @@ class App:
         if kind not in labels:
             kind = "note"
         ts = time.strftime("%H:%M", time.localtime(e.get("ts", 0)))
+        if kind in ("user", "claude"):
+            self.last_text = f"{labels[kind]}: {e.get('text', '')}"
+            self.last.config(fg="#baf5d0" if kind == "user" else "#dcc8ff")
+            self.show_last()
         self.hist.config(state="normal")
         # inserisco in cima: prima il testo, poi l'intestazione sopra di esso
         self.hist.insert("1.0", f" {e.get('text', '')} \n", kind)
@@ -435,6 +460,10 @@ class App:
         self.hist.config(state="normal")
         self.hist.replace(span[0], span[1], label, tags)
         self.hist.config(state="disabled")
+
+    def show_last(self):
+        width = self.last.winfo_width() - 20
+        self.last.config(text=one_line(self.last_text, width if width > 20 else 10_000, self.last_font.measure))
 
     def load_history(self, keep=400):
         try:

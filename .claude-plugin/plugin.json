@@ -1,6 +1,6 @@
 {
   "name": "voice-operator",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Talk to Claude Code in VS Code by voice, fully local (Whisper + Piper/Kokoro). 10 languages, including Hebrew and Arabic. Windows.",
   "author": {
     "name": "Daniel (DdosUnoIL)"

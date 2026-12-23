@@ -20,7 +20,7 @@ La chat **attiva** è quella in primo piano in VS Code; se stai guardando altro,
 
 ## Finestra Voice Operator
 
-Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra lo stato, la chat attiva e una sfera di luce che si muove con il volume: verde quando ascolta te, viola quando parla Claude. **▸ Cronologia** apre le frasi (più recente in alto) e la finestra si allarga; richiudendola torna piccola, e ciascuna delle due misure viene ricordata. In **☰ Impostazioni** ci sono voce, prova, velocità, lingua, «Racconta cosa faccio», pulisci e accendi/spegni. Chiudere la finestra non spegne la voce.
+Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra lo stato, la chat attiva e una sfera di luce che si muove con il volume: verde quando ascolta te, viola quando parla Claude. Con la cronologia chiusa si vede su una riga l'ultima frase detta (tua o di Claude). **▸ Cronologia** apre le frasi (più recente in alto) e la finestra si allarga; richiudendola torna piccola, e ciascuna delle due misure viene ricordata. In **☰ Impostazioni** ci sono voce, prova, velocità, lingua, «Racconta cosa faccio», pulisci e accendi/spegni. Chiudere la finestra non spegne la voce.
 
 - **Copia**: accanto all'ora di ogni frase, la mette negli appunti.
 - **Velocità**: ☰ Impostazioni → Velocità apre un cursore; al centro è normale, a sinistra più lenta, a destra più veloce. Un clic su **▲ 1×** torna al centro.
