@@ -1,6 +1,6 @@
 {
   "name": "voice-operator",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Talk to Claude Code by voice, fully local (Whisper + Piper/Kokoro). 10 languages, including Hebrew and Arabic. Windows.",
   "author": { "name": "DdosUnoIL" },
   "repository": "https://github.com/DdosUnoIL/Cloude-voiceOp"

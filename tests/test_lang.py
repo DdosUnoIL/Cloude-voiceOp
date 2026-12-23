@@ -39,6 +39,12 @@ vc.set_language("en")
 c = vc.cfg()
 assert c["language"] == "en" and c["mic"] == "usb" and "operatore" not in c["wake_words"] and c["voice_model"].startswith("en_")
 assert hook_pretool.phrase("Read", {"file_path": "a_b.py"}) == "Reading file a b dot py."
+# le preferenze di ogni lingua restano; una voce spenta ("" o []) vale per tutte
+(vc.HOME / "config.json").write_text('{"welcome_message": "Ciao a te", "ack_phrases": []}', encoding="utf-8")
+vc.set_language("en")
+assert vc.cfg()["welcome_message"] != "Ciao a te" and vc.cfg()["ack_phrases"] == []
+vc.set_language("it")
+assert vc.cfg()["welcome_message"] == "Ciao a te" and vc.cfg()["ack_phrases"] == [], vc.cfg()
 vc.set_language("he")
 assert hook_pretool.phrase("Grep", {}) == lang.LANGS["he"]["n_grep"]
 try:

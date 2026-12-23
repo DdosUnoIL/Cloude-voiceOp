@@ -81,14 +81,19 @@ def download_voices(code):
 
 
 def set_language(code):
-    """Scarica le voci mancanti, poi scrive la lingua in config.json e toglie le personalizzazioni della lingua precedente."""
+    """Scarica le voci mancanti, poi scrive la lingua in config.json mettendo da parte le personalizzazioni di ogni lingua."""
     if code not in LANGS:
         raise SystemExit(f"Unknown language '{code}'. Available: {', '.join(LANGS)}")
     download_voices(code)
     user = _user_cfg()
-    if user.get("language", DEFAULT_CFG["language"]) != code:
+    old = user.get("language", DEFAULT_CFG["language"])
+    if old != code:
+        saved = user.setdefault("per_language", {})
+        keep = saved.setdefault(old, {})
         for k in LANGS[code]["cfg"]:
-            user.pop(k, None)
+            if k in user and user[k] not in ("", []):       # «spento» vale in tutte le lingue
+                keep[k] = user.pop(k)
+        user.update(saved.pop(code, {}))
     user["language"] = code
     HOME.mkdir(parents=True, exist_ok=True)
     (HOME / "config.json").write_text(json.dumps(user, ensure_ascii=False, indent=2), encoding="utf-8")
