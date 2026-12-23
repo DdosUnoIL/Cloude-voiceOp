@@ -1,3 +1,5 @@
+[English](USAGE.md) · **Italiano**
+
 # Istruzioni d'uso
 
 ## In chat

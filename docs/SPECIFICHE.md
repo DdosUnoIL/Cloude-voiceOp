@@ -1,3 +1,5 @@
+[English](SPECIFICATIONS.md) · **Italiano**
+
 # Specifiche — Voice Operator 1.0.0
 
 ## Scopo

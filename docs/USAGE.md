@@ -1,0 +1,75 @@
+**English** · [Italiano](USO.md)
+
+# User guide
+
+## In the chat
+
+Commands are Italian.
+
+| Type or say | Effect |
+|---|---|
+| `attiva la voce` | starts the voice bridge and links the chat |
+| `Claude, …` | sends the sentence to the active chat |
+| `stop voce` | turns voice off |
+| `installa la voce` | runs the setup |
+
+The skill can also be called with `/voice-operator:voce`.
+
+Every sentence must **start with "Claude"**; after that you can keep talking for 25 seconds without repeating it. While Claude is speaking you can interrupt by saying "Claude".
+
+The **active** chat is the one in the foreground in VS Code; if you are looking at something else, the last one you typed in.
+
+## Voice Operator window
+
+Open it from the desktop icon or ask "apri la finestra della voce". It shows the state, the volume wave, the history (newest on top) and the active chat. There you can pick a voice (Paola, Riccardo, Sara, Nicola), test it, turn voice on and off, and enable "Racconta cosa faccio" (spoken narration of what Claude is doing). Closing the window does not turn voice off.
+
+## Direct commands
+
+`scripts\voice.ps1 status | start | stop | gui | devices | say "text"`
+
+Self-test without a microphone:
+
+```powershell
+& "$env:LOCALAPPDATA\VoiceOperator\.venv\Scripts\python.exe" src\selftest.py
+```
+
+## Configuration
+
+File `%LOCALAPPDATA%\VoiceOperator\config.json`. Write only the keys you want to change, then `stop` and `start`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `mic`, `speaker` | `""` | part of the device name; empty = Windows default |
+| `whisper_model` | `large-v3-turbo` (CPU: `small`) | recognition model |
+| `whisper_device`, `whisper_compute` | `cuda`, `float16` (CPU: `cpu`, `int8`) | where Whisper runs |
+| `language` | `it` | recognition language (the installed voices are Italian) |
+| `wake_words` | `claude` and variants | wake words |
+| `conversation_window_s` | `25` | seconds you can talk without the wake word |
+| `voice_speed` | `1.0` | higher = slower |
+| `barge_in` | `auto` | interrupt by voice |
+| `silence_end_s` | `0.9` | pause that ends a sentence |
+| `ack_phrases` | 4 phrases | spoken acknowledgement; `[]` = none |
+| `welcome_message` | greeting | spoken when the window opens; `""` = none |
+| `type_into_focus` | `true` | type into the foreground chat if it is not listening |
+| `prompt_hint` | technical context | words from your domain, helps recognition |
+
+The full list is `DEFAULT_CFG` in [voice_common.py](../src/voice_common.py).
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| `NON INSTALLATO` (not installed) | run `setup.ps1` |
+| The bridge does not start | `voice.ps1 status` shows the last log lines and errors |
+| CUDA error | run setup with `-Cpu` and set `whisper_device: cpu`, `whisper_compute: int8` |
+| It does not hear you | `voice.ps1 devices`, then set `mic` |
+| Sentences ignored | start with "Claude"; check `run\bridge.log` |
+| Claude does not answer out loud | the chat must be linked (`attiva la voce`) and the plugin enabled |
+| You hear everything twice | an older installation has hooks in `~/.claude/settings.json`: remove them |
+
+## Limits
+
+- Windows only.
+- A distant microphone makes recognition much worse.
+- Background noise (TV) can produce spurious sentences; the wake word filters some of them.
+- Bluetooth headsets: using their microphone lowers audio quality; prefer another microphone.

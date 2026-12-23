@@ -1,58 +1,62 @@
-# Voice Operator per Claude Code
+**English** · [Italiano](README.it.md)
 
-Parla con Claude Code a voce: tu dici "Claude, …", la frase arriva nella chat, Claude lavora e ti risponde a voce.
-Riconoscimento (Whisper) e sintesi (Piper, Kokoro) girano sul tuo PC: **l'audio non esce dal computer**. Il testo trascritto arriva a Claude come un normale messaggio.
+# Voice Operator for Claude Code
 
-È un plugin: si installa una volta e vale in tutti i progetti e repository che apri.
+Talk to Claude Code: say "Claude, …", the sentence lands in your chat, Claude works and answers out loud.
+Speech recognition (Whisper) and speech synthesis (Piper, Kokoro) run on your PC: **audio never leaves your computer**. The transcribed text reaches Claude as a normal message.
 
-## Requisiti
+It is a plugin: install it once and it works in every project and repository you open.
 
-- Windows 10 o 11
-- [Claude Code](https://code.claude.com), da terminale o estensione VS Code
-- [Git for Windows](https://git-scm.com/download/win) (gli hook usano Git Bash)
-- Python 3.11 oppure [uv](https://docs.astral.sh/uv/)
-- Microfono e altoparlanti o cuffie
-- Circa 3 GB di spazio su disco (di più con GPU)
-- GPU NVIDIA consigliata; senza, si usa la CPU con un modello Whisper più piccolo
+> **Language:** Voice Operator is built for **Italian**. The installed voices, the window, the spoken narration and the voice instructions given to Claude are in Italian. Recognition language can be changed in the configuration, but the rest stays Italian.
 
-## Installazione
+## Requirements
 
-### 1. Il plugin
+- Windows 10 or 11
+- [Claude Code](https://code.claude.com), terminal or VS Code extension
+- [Git for Windows](https://git-scm.com/download/win) (the hooks run in Git Bash)
+- Python 3.11 or [uv](https://docs.astral.sh/uv/)
+- Microphone and speakers or headphones
+- About 3 GB of disk space (more with GPU support)
+- NVIDIA GPU recommended; without one, the CPU runs a smaller Whisper model
 
-In Claude Code (terminale):
+## Installation
+
+### 1. The plugin
+
+In Claude Code (terminal):
 
 ```text
 /plugin marketplace add DdosUnoIL/Cloude-voiceOp
 /plugin install voice-operator@cloude-voiceop
 ```
 
-Nell'estensione VS Code: scrivi `/plugins`, scheda **Marketplaces**, aggiungi `DdosUnoIL/Cloude-voiceOp`; poi scheda **Plugins**, installa `voice-operator` con ambito *user*.
+In the VS Code extension: type `/plugins`, open the **Marketplaces** tab and add `DdosUnoIL/Cloude-voiceOp`; then in the **Plugins** tab install `voice-operator` with *user* scope.
 
-Riavvia la sessione (o `/reload-plugins`).
+Restart the session (or run `/reload-plugins`).
 
-### 2. Ambiente e modelli (una volta sola)
+### 2. Environment and models (once)
 
-In una chat scrivi **installa la voce**: Claude chiede conferma ed esegue il setup.
+In a chat type **installa la voce** ("install the voice"): Claude asks for confirmation and runs the setup.
 
-In alternativa a mano:
+Or run it yourself:
 
 ```powershell
 git clone https://github.com/DdosUnoIL/Cloude-voiceOp
 powershell -ExecutionPolicy Bypass -File Cloude-voiceOp\scripts\setup.ps1
 ```
 
-Opzioni: `-Cpu` (ignora la GPU), `-NoShortcut` (niente icona sul desktop).
+Options: `-Cpu` (ignore the GPU), `-NoShortcut` (no desktop icon).
 
-### 3. Prova
+### 3. Try it
 
-Scrivi **attiva la voce**, aspetta "Voce attiva. Ti ascolto." e di': *"Claude, dimmi cosa c'è in questa cartella"*.
+Type **attiva la voce** ("turn voice on"), wait for "Voce attiva. Ti ascolto." and say: *"Claude, dimmi cosa c'è in questa cartella"* ("tell me what is in this folder").
 
-## Documentazione
+## Documentation
 
-- [Istruzioni d'uso](docs/USO.md): comandi, finestra, configurazione, problemi frequenti
-- [Specifiche](docs/SPECIFICHE.md): requisiti, architettura, file, sicurezza
+- [User guide](docs/USAGE.md): commands, window, configuration, troubleshooting
+- [Specifications](docs/SPECIFICATIONS.md): requirements, architecture, files, security
 
-## Aggiornare e disinstallare
+## Update and uninstall
 
 ```text
 /plugin marketplace update cloude-voiceop
@@ -60,15 +64,15 @@ Scrivi **attiva la voce**, aspetta "Voce attiva. Ti ascolto." e di': *"Claude, d
 /plugin uninstall voice-operator@cloude-voiceop
 ```
 
-Dopo un aggiornamento che cambia i pacchetti, rilancia `setup.ps1`. Per rimuovere anche dati e modelli cancella `%LOCALAPPDATA%\VoiceOperator` e l'icona sul desktop.
+After an update that changes the packages, run `setup.ps1` again. To remove data and models too, delete `%LOCALAPPDATA%\VoiceOperator` and the desktop icon.
 
-## Da sapere prima di usarlo
+## Before you use it
 
-- Con la voce accesa, **ogni chat in cui scrivi si aggancia** alla voce.
-- Se la chat in primo piano non ha l'ascolto attivo, il programma **digita** la frase nella chat di VS Code e preme Invio (`type_into_focus` in configurazione per spegnerlo).
-- Le trascrizioni possono sbagliare: controlla prima di confermare azioni distruttive.
-- La cronologia di ciò che dici resta in chiaro in `%LOCALAPPDATA%\VoiceOperator\run`.
+- While voice is on, **every chat you type in gets linked** to it.
+- If the foreground chat is not listening, the program **types** the sentence into the VS Code chat and presses Enter (set `type_into_focus` to turn this off).
+- Transcriptions can be wrong: check before confirming destructive actions.
+- The history of what you say is stored in plain text in `%LOCALAPPDATA%\VoiceOperator\run`.
 
-## Componenti di terze parti
+## Third-party components
 
-Modelli e pacchetti non sono inclusi nel repository: li scarica il setup, ciascuno con la propria licenza ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), [piper-tts](https://github.com/OHF-Voice/piper1-gpl) che è GPL, [voci Piper](https://huggingface.co/rhasspy/piper-voices), [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), [Silero VAD](https://github.com/snakers4/silero-vad)).
+Models and packages are not included in the repository: the setup downloads them, each under its own license ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), [piper-tts](https://github.com/OHF-Voice/piper1-gpl) which is GPL, [Piper voices](https://huggingface.co/rhasspy/piper-voices), [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), [Silero VAD](https://github.com/snakers4/silero-vad)).
