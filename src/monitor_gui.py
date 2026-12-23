@@ -58,6 +58,12 @@ def mix(c1, c2, t):
     return "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
+def default_geometry(sw, sh):
+    """Misura standard scelta dall'operatore (1001x807), ridotta se lo schermo è più piccolo; in alto a destra."""
+    w, h = min(1001, sw - 40), min(807, sh - 120)     # 120 = barra del titolo, barra di Windows e margine
+    return f"{w}x{h}+{max(0, sw - w - 30)}+40"
+
+
 class Btn(tk.Label):
     """Pulsante piatto con effetto al passaggio del mouse."""
 
@@ -84,7 +90,7 @@ class App:
         root.minsize(380, 380)
         root.configure(bg=BG)
         sw = root.winfo_screenwidth()
-        root.geometry(self.load_geom() or f"633x574+{sw - 663}+40")   # misura standard scelta dall'operatore
+        root.geometry(self.load_geom() or default_geometry(sw, root.winfo_screenheight()))
         root.columnconfigure(0, weight=1)
         root.rowconfigure(2, weight=1)          # lo spazio in più va alla cronologia, MAI all'onda
         root.protocol("WM_DELETE_WINDOW", self.close)
