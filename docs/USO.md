@@ -36,7 +36,7 @@ Con la pagina di un'IA (Gemini, ChatGPT, Claude) davanti in Firefox, Chrome o Ed
 
 Un piccolo modello sul tuo PC (Qwen3-VL-2B, eseguito da llama.cpp; circa 1,6 GB, GPU NVIDIA) smista quello che dici. Si accende e spegne dal menu ☰ (**Comandi al computer**). Di' prima il nome di attivazione.
 
-Puoi dire tu il destinatario all'inizio, e vince sullo smistamento: «per Claude …», «per Gemini …», «per ChatGPT …», «per web …», «per il computer …». «Per Gemini, uno screenshot e chiedigli …» gli manda l'immagine dello schermo.
+Puoi dire tu il destinatario all'inizio, e vince sullo smistamento: «per Claude …», «per Gemini …», «per ChatGPT …», «per web …», «per il computer …», «per l'operatore …» o «per operatore …» (la fa il programma sul PC), «per Muse …» (va a Claude). Se nessuna chat è in ascolto, la frase va in VS Code, oppure si apre Claude Code in un terminale ridotto a icona, oppure va all'IA sul web. «Per Gemini, uno screenshot e chiedigli …» gli manda l'immagine dello schermo.
 
 | Cosa dici | Cosa succede |
 |---|---|
@@ -80,6 +80,8 @@ File `%LOCALAPPDATA%\VoiceOperator\config.json`. Basta scrivere le voci da cambi
 | `ack_phrases` | 4 frasi | conferma alla ricezione; `[]` = nessuna |
 | `welcome_message` | saluto | detto all'apertura della finestra; `""` = nessuno |
 | `type_into_focus` | `true` | digita nella chat in primo piano se non ha l'ascolto attivo |
+| `claude_decides` | `false` | ogni frase va a Claude, che decide cosa fare |
+| `explicit` | `false` | non passa niente se non dici a chi è |
 | `prompt_hint` | contesto tecnico | parole del tuo dominio, aiuta il riconoscimento |
 
 L'elenco completo è in `DEFAULT_CFG`, in [voice_common.py](../src/voice_common.py).

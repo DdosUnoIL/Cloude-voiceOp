@@ -409,9 +409,9 @@ def main():
         r.hwnd, TARGET["program"] = vs, "Visual Studio Code"
         r.caption = "Talk to your PC: speech, voices and a small model run locally"
         r.wait(2.5)
-        r.caption = "Switch window by voice"
-        r.say("Operator, switch to demo-project.")
-        r.work(router.handle, "switch to demo-project")
+        r.caption = "Say who it is for, then what to do"
+        r.say("Operator, for the computer, switch to demo-project.")
+        r.work(router.handle, "for the computer, switch to demo-project")
         r.wait(1)
         r.caption = "Dictate into any program"
         r.say("Operator, type: see you tomorrow at nine.")

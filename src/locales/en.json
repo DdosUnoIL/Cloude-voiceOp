@@ -118,6 +118,8 @@
   "r_notfound": "I can't find {}.",
   "r_refused": "Please do that one from the keyboard.",
   "r_target": "dictation into {}",
+  "r_who": "Who is it for?",
+  "r_cli": "Opening Claude in a terminal.",
   "r_ask": "Asking the web.",
   "r_claude": "Passing it to Claude.",
   "r_shot": "What is happening in this screenshot?",

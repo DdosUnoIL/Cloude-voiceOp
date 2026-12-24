@@ -100,6 +100,8 @@
   "r_notfound": "找不到{}。",
   "r_refused": "这个请用键盘自己操作。",
   "r_target": "听写到 {}",
+  "r_who": "发给谁？",
+  "r_cli": "正在终端中打开 Claude。",
   "r_ask": "我去网上问一下。",
   "r_claude": "我交给 Claude。",
   "r_shot": "这张截图里发生了什么？",

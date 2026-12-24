@@ -505,6 +505,8 @@ class App:
     def close(self):
         try:
             self.save_size()
+            if bridge_pid():        # chiudere il programma spegne anche la voce
+                ctl("stop")
         finally:
             self.root.destroy()
 

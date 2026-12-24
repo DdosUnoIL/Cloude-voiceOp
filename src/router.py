@@ -13,6 +13,7 @@ import os
 import pathlib
 import re
 import secrets
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -264,8 +265,8 @@ FOR_CLAUDE = re.compile(r"\b(cl(au|ou)d[ -]?code|claude|codice|repo\w*|commit|gi
 
 
 # il destinatario detto all'inizio vince su tutto: «per Claude…», «per Gemini…», «per web…», «per il computer…»
-TO = re.compile(r"^(?:per|invia(?:lo)?\s+a|manda(?:lo)?\s+a|chiedi\s+a|for|send\s+(?:it\s+)?to|ask)\s+(?:il\s+|the\s+)?"
-                r"(claude(?:\s+code)?|cl(?:au|ou|o)d(?:\s*code)?|gemini|chat\s?gpt|web|browser|computer|pc)\b[\s,:.]*(.*)$", re.I | re.S)
+TO = re.compile(r"^(?:per|invia(?:lo)?\s+a|manda(?:lo)?\s+a|chiedi\s+a|for|send\s+(?:it\s+)?to|ask)\s+(?:il\s+|the\s+|l['’]\s*)?"
+                r"(claude(?:\s+code)?|cl(?:au|ou|o)d(?:\s*code)?|gemini|chat\s?gpt|web|browser|computer|pc|muse|te|operatore|operator)\b[\s,:.]*(.*)$", re.I | re.S)
 
 
 def addressed(text):
@@ -292,9 +293,11 @@ def to_site(who, text):
 
 
 def for_claude(text):
+    if vc.cfg().get("claude_decides"):
+        return True                  # tutto a Claude: analizza e indirizza lui
     named = addressed(text)
     if named:
-        return named[0] == "claude"
+        return named[0] in ("claude", "muse")          # Muse lo chiama Claude: la frase va in chat
     return bool(vc.cfg()["router"] and typer.PROJECTS.is_dir() and FOR_CLAUDE.search(text))
 
 
@@ -305,6 +308,37 @@ def send_web(text):
         web.send(text, browser)
         return vc.tr()["r_ask"]                # la risposta arriva dopo qualche secondo: dico subito dove è andata
     return execute("ask", "gemini\n" + text)
+
+
+_cli = 0.0
+
+
+def no_chat(text):
+    """Nessuna chat ascolta: VS Code se è aperto, altrimenti Claude Code in un terminale, altrimenti l'IA sul web.
+    Restituisce la frase da dire ("" = fatto in silenzio)."""
+    global _cli
+    hwnd = find_window("Visual Studio Code")
+    if hwnd:
+        focus(hwnd)
+        time.sleep(0.6)
+        if typer.type_into_focus(f"[voce] {text}")[0]:
+            return ""
+    claude = shutil.which("claude")
+    if not claude:
+        return send_web(text)
+    # la frase passa da un file, mai dalla riga di comando: «claude» è un .cmd e cmd interpreterebbe ciò che hai detto
+    pending = vc.RUN / "pending.txt"
+    fresh = time.time() - _cli > 300             # un terminale solo: le frasi successive si accodano
+    pending.parent.mkdir(parents=True, exist_ok=True)
+    with open(pending, "w" if fresh else "a", encoding="utf-8") as f:
+        f.write(text + "\n")
+    if fresh:
+        cwd = next((s.get("cwd") for s in reversed(list(vc.sessions_load().values())) if os.path.isdir(s.get("cwd") or "")), str(pathlib.Path.home()))
+        mini = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=7)  # SW_SHOWMINNOACTIVE: non copre lo schermo
+        subprocess.Popen([claude, f"Attiva la voce, poi esegui le richieste dette a voce scritte nel file {pending}"],
+                         cwd=cwd, creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=mini)
+        _cli = time.time()
+    return vc.tr()["r_cli"]
 
 
 def trusted(text, action, target):
@@ -555,11 +589,16 @@ def execute(action, target):
 
 def handle(text):
     """Il punto d'ingresso del ponte: None = non è un comando per il computer."""
+    if vc.cfg().get("claude_decides"):
+        return None
     named = addressed(text)
     if named:
         who, rest = named
-        if who == "claude" or not rest:
+        if who in ("claude", "muse") or not rest:
             return None
+        if who in ("te", "operatore", "operator"):          # «per te»: la fa il programma, sul PC
+            found = rules(rest)
+            return execute(*found) if found else answer_self(rest)
         if who != "computer":
             try:
                 return to_site(who, rest)
@@ -567,6 +606,9 @@ def handle(text):
                 return None
         text = rest
     found = rules(text)
+    if not named and vc.cfg().get("explicit"):              # decide solo chi parla: senza destinatario non passa niente a nessuno
+        done = execute(*found) if found else None
+        return vc.tr()["r_who"] if done is None else done
     if not vc.cfg()["router"]:                 # da spento fa una cosa sola: aprire un'IA nel browser, il primo passo delle istruzioni
         if not found or not (found[0] == "ask" or found[0] in ("open", "open_site") and found[1].lower() in ("gemini", "chatgpt", "claude")):
             return None

@@ -133,4 +133,31 @@ router.request = lambda messages, *a, **k: seen.append(messages) or "ok"
 router.vc.cfg = lambda: {**base, "language": "en", "wake_name": "Operator"}
 real_answer_self("do you like rain?")
 assert seen[-1][0]["content"].startswith("You are Operator") and "Reply in" in seen[-1][0]["content"]
+strict = {**base, "explicit": True}                        # solo il destinatario detto
+router.vc.cfg = lambda: strict
+done.clear()
+assert router.handle("che tempo fa a Roma") == router.vc.tr()["r_who"] and not done
+assert router.handle("per Claude correggi il test") is None and router.handle("per muse fai un riassunto") is None
+assert router.for_claude("per muse fai un riassunto")
+router.vc.cfg = lambda: {**base, "claude_decides": True}
+done.clear()
+assert router.handle("apri gemini") is None and router.for_claude("che tempo fa") and not done
+# senza chat in ascolto: VS Code, poi il terminale, poi il web; la frase non finisce mai sulla riga di comando
+opened, web_sent = [], []
+router.find_window = lambda name: 1
+router.focus = lambda hwnd: None
+router.typer.type_into_focus = lambda text: (True, "chat")
+router.shutil.which = lambda name: "claude.cmd"
+router.subprocess.Popen = lambda args, **k: opened.append(args) or minimized.append(k["startupinfo"].wShowWindow)
+minimized = []
+router.send_web = lambda text: web_sent.append(text) or "web"
+assert router.no_chat("ciao") == "" and not opened
+router.find_window = lambda name: None
+router._cli = 0.0
+assert router.no_chat("del c: & calc") == router.vc.tr()["r_cli"] and len(opened) == 1 and "calc" not in " ".join(opened[0])
+assert router.no_chat("ancora") and len(opened) == 1                 # un terminale solo
+assert minimized == [7]                                                        # minimizzata, senza rubare il fuoco
+router.shutil.which = lambda name: None
+assert router.no_chat("ciao") == "web" and web_sent == ["ciao"]
+assert router.addressed("per l'operatore apri notepad") == ("operatore", "apri notepad")
 print("OK")

@@ -82,3 +82,9 @@ assert lang.segments("Ciao. Ho cambiato il file bridge.py alla riga 1.5, poi ho 
     "Ciao. Ho cambiato il file bridge.py alla riga 1.5,", "poi ho riavviato. Fine."]
 assert lang.segments("好的。" * 3, least=4) == ["好的。 好的。", "好的。"] and lang.segments("ok") == ["ok"]
 print("OK")
+
+# la mia voce rientrata dalle casse, con il nome inventato da Whisper, non mi ferma
+w = ["operatore"]
+assert lang.own_echo("Operatore sito di Muse.", "apro il sito di muse e controllo la pagina", w)
+assert lang.own_echo("Operatore, plugin.", "errori plugin", w)
+assert not lang.own_echo("Operatore.", "apro il sito", w) and not lang.own_echo("Operatore, ferma tutto", "apro il sito", w)

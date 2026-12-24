@@ -39,6 +39,13 @@ def says(text, words):
     return any(f" {w.lower()[:max(4, len(w) - 1)]}" in low for w in words)
 
 
+def own_echo(heard, mine, wake_words):
+    """True se, tolto il nome, ciò che ho sentito sta tutto in ciò che sto dicendo o nel suggerimento dato a Whisper:
+    è la mia voce rientrata, con il nome inventato («Operatore, plugin»). Il nome da solo, o parole nuove, fermano."""
+    rest = {w for w in norm(heard) if not says(w, wake_words)}
+    return bool(rest) and rest <= set(norm(mine))
+
+
 def renamed(v, name):
     """Il nome scelto al posto di «Claude», anche scritto in arabo, ebraico, russo o cinese; «Claude Code» resta, è il programma."""
     if isinstance(v, list):

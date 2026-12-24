@@ -122,6 +122,8 @@
   "r_notfound": "Non trovo {}.",
   "r_refused": "Questo fallo tu da tastiera.",
   "r_target": "dettatura in {}",
+  "r_who": "Per chi?",
+  "r_cli": "Apro Claude nel terminale.",
   "r_ask": "Chiedo al web.",
   "r_claude": "Lo passo a Claude.",
   "r_shot": "Che cosa sta succedendo in questo screenshot?",

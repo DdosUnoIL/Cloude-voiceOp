@@ -390,6 +390,16 @@ def send(rest, woke):
                 log(f"DIGITATO nella chat «{info}»: {rest[:100]}" if typed else f"DIGITAZIONE non fatta: {info} -> uso il Monitor")
         except Exception as e:
             log(f"ERRORE digitazione: {e!r} -> uso il Monitor")
+    if not typed and woke:
+        try:
+            if not any(vc.watcher_alive(s) for s in vc.sessions_load()):     # nessuna chat in ascolto
+                said = router.no_chat(rest)
+                typed = True
+                log(f"SENZA CHAT: {rest[:100]} -> {said or 'digitato in VS Code'}")
+                if said:
+                    vc.enqueue_speech(said, dedupe_s=0)
+        except Exception as e:
+            log(f"ERRORE senza chat: {e!r} -> resta in coda")
     if not typed:
         with open(vc.INBOX, "a", encoding="utf-8") as f:
             f.write(f"[voce#{int(time.time() * 1000)}] {rest}\n")   # numero = ms: serve a non rielaborare due volte la stessa frase
@@ -484,6 +494,7 @@ def listen_loop():
                         # Il nome ferma la mia voce ovunque stia nella finestra (prima ci sono le mie parole); ma se la frase che sto
                         # dicendo lo contiene («Voice Operator»), è il mio eco e non conta.
                         said = bool(heard) and lang.says(heard, C["wake_words"]) and not phantom(heard) and not (
+                            recent_spoken and lang.own_echo(heard, " ".join(recent_spoken[-1][1]) + " " + vc.cfg()["prompt_hint"], C["wake_words"])) and not (
                             recent_spoken and lang.says(" ".join(recent_spoken[-1][1]), C["wake_words"]))
                         if heard:
                             log(f"(mentre parlo) sento: {heard[:80]!r} nome={said}")

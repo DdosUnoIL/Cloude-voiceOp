@@ -38,7 +38,7 @@ With an AI page (Gemini, ChatGPT, Claude) in front in Firefox, Chrome or Edge, s
 
 A small model on your PC (Qwen3-VL-2B, run by llama.cpp; about 1.6 GB, NVIDIA GPU) sorts what you say. Turn it on or off from the ☰ menu (**Computer commands**). Say your wake name first.
 
-You can name the recipient first, and it overrides the sorting: "for Claude …", "for Gemini …", "for ChatGPT …", "for web …", "for computer …". "For Gemini, a screenshot, and ask …" sends it the picture of your screen.
+You can name the recipient first, and it overrides the sorting: "for Claude …", "for Gemini …", "for ChatGPT …", "for web …", "for computer …", "for the operator …" (the program does it on the PC), "for Muse …" (goes to Claude). If no chat is listening, the sentence goes into VS Code, or Claude Code opens in a minimized terminal, or the web AI gets it. "For Gemini, a screenshot, and ask …" sends it the picture of your screen.
 
 | You say | What happens |
 |---|---|
@@ -82,6 +82,8 @@ File `%LOCALAPPDATA%\VoiceOperator\config.json`. Write only the keys you want to
 | `ack_phrases` | 4 phrases | spoken acknowledgement; `[]` = none |
 | `welcome_message` | greeting | spoken when the window opens; `""` = none |
 | `type_into_focus` | `true` | type into the foreground chat if it is not listening |
+| `claude_decides` | `false` | every sentence goes to Claude, which decides what to do |
+| `explicit` | `false` | pass nothing on unless you name the recipient |
 | `prompt_hint` | technical context | words from your domain, helps recognition |
 
 The full list is `DEFAULT_CFG` in [voice_common.py](../src/voice_common.py).

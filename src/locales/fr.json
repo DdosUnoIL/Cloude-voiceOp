@@ -99,6 +99,8 @@
   "r_notfound": "Je ne trouve pas {}.",
   "r_refused": "Celui-là, fais-le au clavier.",
   "r_target": "dictée dans {}",
+  "r_who": "Pour qui ?",
+  "r_cli": "J'ouvre Claude dans un terminal.",
   "r_ask": "Je demande au web.",
   "r_claude": "Je transmets à Claude.",
   "r_shot": "Que se passe-t-il sur cette capture ?",

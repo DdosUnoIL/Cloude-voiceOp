@@ -45,6 +45,8 @@ Deleting, paying, uninstalling, granting permissions, Enter in terminals, dialog
 
 To choose yourself, start with the recipient: "for Claude", "for Gemini", "for ChatGPT", "for the web", "for the computer". Your choice wins over the model.
 
+If no chat is listening, the sentence goes into VS Code; without VS Code, Claude Code opens in a minimized terminal; without Claude Code, the web AI gets it.
+
 Screenshot to a web AI: "ask Gemini about a screenshot of my screen" opens the page, pastes the picture and your question, and reads the answer. The picture **is sent to that service**.
 
 ## Languages

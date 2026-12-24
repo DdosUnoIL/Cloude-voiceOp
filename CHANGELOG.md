@@ -2,6 +2,14 @@
 
 What each version of Voice Operator improves. Newest first.
 
+## 1.8.0 — 2026-12-24
+- **No chat listening? Your sentence is not lost**: it goes into VS Code if it is open, otherwise Claude Code opens in a **minimized** terminal, otherwise the web AI gets it.
+- **Closing the window switches the voice off**.
+- New recipients: "for the operator" (done by the program on your PC) and "for Muse" (goes to Claude).
+- Two new settings: `claude_decides` (every sentence goes to Claude) and `explicit` (nothing is passed on unless you say who it is for).
+- The program no longer stops talking when the microphone picks up its own voice with your wake name added.
+- New demo video.
+
 ## 1.7.2 — 2026-12-24
 - Light questions are answered in your language: with English (or another non-Italian language) the local model could reply in Italian.
 - New demo video, recorded from real windows: the program really switches, types and clicks, Claude Code really fixes a bug, Gemini and ChatGPT really answer.

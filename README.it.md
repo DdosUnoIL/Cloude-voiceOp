@@ -43,6 +43,8 @@ Cancellare, pagare, disinstallare, concedere permessi, Invio in terminali, fines
 
 Per decidere tu, inizia dicendo a chi è: «per Claude», «per Gemini», «per ChatGPT», «per il web», «per il computer». La tua scelta vale più del modello.
 
+Se nessuna chat è in ascolto, la frase va in VS Code; senza VS Code si apre Claude Code in un terminale ridotto a icona; senza Claude Code va all'IA sul web.
+
 Schermata a un'IA sul web: «chiedi a Gemini con uno screenshot dello schermo che cos'è» apre la pagina, incolla l'immagine e la domanda e legge la risposta. L'immagine **viene inviata a quel servizio**.
 
 ## Lingue
