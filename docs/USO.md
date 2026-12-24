@@ -24,6 +24,8 @@ Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra
 
 - **Copia**: accanto all'ora di ogni frase, la mette negli appunti.
 - **Velocità**: ☰ Impostazioni → Velocità apre un cursore; al centro è normale, a sinistra più lenta, a destra più veloce. Un clic su **▲ 1×** torna al centro.
+- **Rifletto ON/OFF**: su ON le pause non inviano nulla; le frasi si raccolgono e partono insieme quando premi **Invia**. Su OFF valgono i tempi normali.
+- **Nessuna chat collegata**: all'avvio e a ogni messaggio una finestrella spiega come collegarne una.
 - Voce e velocità cambiano anche a messaggio in corso, dal pezzo di frase successivo. La voce si prova con **☰ Impostazioni → Prova**.
 
 ## Comandi diretti

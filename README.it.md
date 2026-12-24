@@ -69,6 +69,7 @@ Scrivi **attiva la voce**, aspetta "Voce attiva. Ti ascolto." e di': *"Claude, d
 
 ## Documentazione
 
+- [Novità per versione](CHANGELOG.md) (in inglese)
 - [Istruzioni d'uso](docs/USO.md): comandi, finestra, configurazione, problemi frequenti
 - [Specifiche](docs/SPECIFICHE.md): requisiti, architettura, file, sicurezza
 

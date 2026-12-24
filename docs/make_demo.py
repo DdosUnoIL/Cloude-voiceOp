@@ -54,6 +54,7 @@ vc.get_choice = lambda: {"engine": "kokoro", "voice": CLAUDE}
 vc.active_session = lambda: "demo"
 vc.sessions_load = lambda: {"demo": {"transcript": "", "cwd": "my-project"}}
 vc.session_title = lambda path: "Fix login test"
+vc.watcher_alive = lambda sid: True
 gui.bridge_pid = lambda: os.getpid()
 gui.ctl = lambda *a: None
 

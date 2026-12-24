@@ -26,6 +26,8 @@ Open it from the desktop icon or ask "apri la finestra della voce". It shows the
 
 - **Copy**: next to the time of each sentence, puts it on the clipboard.
 - **Speed**: ☰ Settings → Speed opens a slider; centre is normal, left slower, right faster. Click **▲ 1×** to return to the centre.
+- **Thinking ON/OFF**: with ON, pauses do not send anything; sentences are collected and leave together when you press **Send**. With OFF, the usual timing.
+- **No chat linked**: at startup and at each message a window explains how to link one.
 - Voice and speed can change while a message is being read, from the next phrase on. Use **☰ Settings → Test** to hear a voice.
 
 ## Direct commands

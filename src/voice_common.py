@@ -21,6 +21,8 @@ LOG = RUN / "bridge.log"
 PIDFILE = RUN / "bridge.pid"
 STATUS = RUN / "status.json"
 CONV = RUN / "conversation.jsonl"  # cronologia completa (tu, Claude, scartate): la legge la finestra Voice Operator
+HOLD = RUN / "hold.flag"           # «Rifletto» acceso: le frasi si raccolgono e partono solo con «Invia»
+SEND = RUN / "send.flag"           # «Invia» premuto nella finestra
 LIVE = RUN / "live.json"          # stato in tempo reale per la finestra Voice Operator
 
 # Le chiavi che dipendono dalla lingua (parole di attivazione, voce, frasi) stanno in lang.py.

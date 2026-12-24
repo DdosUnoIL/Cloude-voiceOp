@@ -71,6 +71,7 @@ Type **attiva la voce** ("turn voice on"), wait for "Voce attiva. Ti ascolto." a
 
 ## Documentation
 
+- [Changelog](CHANGELOG.md): what each version improves
 - [User guide](docs/USAGE.md): commands, window, configuration, troubleshooting
 - [Specifications](docs/SPECIFICATIONS.md): requirements, architecture, files, security
 

@@ -308,6 +308,9 @@ CH = vad.chunk_samples() if callable(vad.chunk_samples) else vad.chunk_samples
 in_dev = vc.find_device(C["mic"], "input")
 
 
+held = []                            # frasi raccolte con «Rifletto» acceso
+
+
 def deliver(text, woke_early=False):     # woke_early: «Claude» già riconosciuto nel primo secondo
     global window_until
     words = norm(text)
@@ -321,8 +324,14 @@ def deliver(text, woke_early=False):     # woke_early: «Claude» già riconosci
         log(f"SCARTATO (eco della mia voce): {text[:100]}")
         LIVE.update(heard=text, heard_ts=time.time(), outcome="discarded")
         return
-    in_window = time.time() < window_until
     rest, woke = strip_wake(text)
+    if vc.HOLD.exists():               # «Rifletto»: niente tempo e niente «Claude», si raccoglie fino a «Invia»
+        if rest.strip():
+            held.append(rest.strip())
+            log(f"IN ATTESA ({len(held)}): {rest[:120]}")
+            LIVE.update(heard=" ".join(held), heard_ts=time.time(), outcome="held", held=len(held))
+        return
+    in_window = time.time() < window_until
     woke = woke or woke_early           # la trascrizione intera a volte perde o storpia il nome
     if not (woke or in_window):
         log(f"SCARTATO (nessuna attivazione): {text[:100]}")
@@ -334,6 +343,21 @@ def deliver(text, woke_early=False):     # woke_early: «Claude» già riconosci
         window_until = time.time() + C["conversation_window_s"]
         log("Attivazione senza frase: finestra aperta")
         return
+    send(rest, woke)
+
+
+def flush_held():
+    """«Invia», o «Rifletto» spento: le frasi raccolte partono insieme, come un messaggio solo."""
+    vc.SEND.unlink(missing_ok=True)
+    if held:
+        text = " ".join(held)
+        held.clear()
+        LIVE["held"] = 0
+        send(text, True)
+
+
+def send(rest, woke):
+    global window_until
     if woke:                           # la finestra si prolunga SOLO con la parola di attivazione (o dopo che Claude parla): il rumore di fondo non la tiene aperta
         window_until = time.time() + C["conversation_window_s"]
     typed = False
@@ -397,6 +421,7 @@ def listen_loop():
     chk_n = 0                          # tentativi di cercare «Claude» nella frase in corso
     LIVE.update(valid=False, checked=False)
     sil_max = int(C["silence_end_s"] * SR / CH)
+    vc.SEND.unlink(missing_ok=True)
     set_status("listening")
     log(f"In ascolto. Parola di attivazione: {C['wake_words'][0]}")
     with sd.RawInputStream(samplerate=SR, channels=1, dtype="int16", blocksize=CH, device=in_dev, callback=cb):
@@ -411,6 +436,8 @@ def listen_loop():
                 LIVE["level"] = float(min(1.0, np.sqrt(np.mean(np.frombuffer(chunk, dtype=np.int16).astype(np.float32) ** 2)) / 6000.0))
                 LIVE["in_speech"] = in_speech
                 write_live()
+                if not in_speech and (vc.SEND.exists() or (held and not vc.HOLD.exists())):
+                    flush_held()
             if not speaking.is_set():
                 roll.clear()
             elif spk_mode and (not in_speech or not interrupt.is_set()):
@@ -462,7 +489,7 @@ def listen_loop():
                 if p >= C["vad_threshold"]:
                     in_speech, silence, speech_chunks = True, 0, 1
                     buf = list(pre)
-                    ok = time.time() < window_until            # conversazione aperta = valido subito; altrimenti decide la parola di attivazione
+                    ok = time.time() < window_until or vc.HOLD.exists()     # conversazione aperta o «Rifletto» = valido subito; altrimenti decide «Claude»
                     checked = ok; LIVE.update(valid=ok, checked=ok)
                     chk_n, early = 0, False
             else:
@@ -485,7 +512,7 @@ def listen_loop():
                     # senza «Claude» si riprova ogni secondo (fino a 5 volte): il primo secondo può essere un'allucinazione di Whisper
                     # o rumore, e la tua frase arriva dopo. Verdetto «ignorata» solo dopo l'ultimo tentativo.
                     checked = ok or chk_n >= 5; LIVE.update(valid=ok, checked=checked)
-                if silence >= sil_max or dur >= C["max_speech_s"]:
+                if silence >= sil_max or dur >= C["max_speech_s"] or vc.SEND.exists():      # «Invia» chiude la frase in corso
                     if speech_chunks * CH / SR >= C["min_speech_s"]:
                         set_status("transcribing")
                         t0 = time.time()

@@ -220,6 +220,16 @@ class App:
         head_lbl.bind("<Button-1>", lambda e: self.toggle("history"))
         self.sections["history"] = (head_lbl, hf)
         self.layout()
+        # «Rifletto» ON/OFF e «Invia», accanto alla cronologia
+        hold_row = tk.Frame(root, bg=BG)
+        hold_row.grid(row=2, column=0, pady=(2, 8))
+        self.hold_btn = tk.Label(hold_row, font=(FONT, 9, "bold"), bg=CARD2, padx=8, cursor="hand2")
+        self.hold_btn.pack(side="left")
+        self.hold_btn.bind("<Button-1>", lambda e: self.toggle_hold())
+        self.send_btn = tk.Label(hold_row, text=t["send"], font=(FONT, 9, "bold"), padx=8)
+        self.send_btn.pack(side="left", padx=(4, 0))
+        self.send_btn.bind("<Button-1>", lambda e: self.send_held())
+        self.show_hold()
         root.bind("<Configure>", self.on_resize)
         self.greet = bool(vc.cfg().get("welcome_message"))   # saluto di benvenuto, una volta per apertura della finestra
         self.phase = 0.0
@@ -229,6 +239,8 @@ class App:
         self.speed = 0.25
         self.n = 0
         self.lang_proc = None
+        self.help = None
+        self.root.after(8000, self.check_chats)   # il tempo perché le chat già aperte si facciano sentire
         self.tick()
 
     def build_menu(self):
@@ -285,6 +297,50 @@ class App:
         self.speed_bar.bind("<ButtonRelease-1>", lambda e: self.pick_speed())
         self.speed_bar.bind("<KeyRelease>", lambda e: self.pick_speed())
         self.speed_bar.bind("<Double-Button-1>", lambda e: (self.speed_bar.set(0), self.pick_speed()))     # doppio clic: torna normale
+
+    def toggle_hold(self):
+        vc.RUN.mkdir(parents=True, exist_ok=True)
+        vc.HOLD.unlink() if vc.HOLD.exists() else vc.HOLD.touch()
+        self.show_hold()
+
+    def send_held(self):
+        if vc.HOLD.exists():                    # con OFF il tasto è spento
+            vc.SEND.touch()
+
+    def show_hold(self):
+        on = vc.HOLD.exists()
+        self.hold_btn.config(text=self.t["hold"] + (" ON" if on else " OFF"), fg="#ffc247" if on else MUTED)
+        self.send_btn.config(bg="#16382a" if on else BG, fg="#3dff9a" if on else "#3a4262", cursor="hand2" if on else "arrow")
+
+    def linked_chat(self):
+        """C'è almeno una chat che sta ascoltando?"""
+        return any(vc.watcher_alive(s) for s in vc.sessions_load())
+
+    def check_chats(self):
+        """All'avvio e a ogni tuo messaggio: se nessuna chat ascolta, spiego come collegarne una."""
+        if self.linked_chat() or (self.help and self.help.winfo_exists()):
+            return
+        t = self.t
+        self.help = w = tk.Toplevel(self.root, bg=CARD)
+        w.title("Voice Operator")
+        w.resizable(False, False)
+        w.attributes("-topmost", True)
+        dark_title(w)
+        def line(text, size=10, weight="normal", colour=TXT, gap=2):
+            tk.Label(w, text=text, font=(FONT, size, weight), fg=colour, bg=CARD, wraplength=360, justify="left").pack(padx=20, pady=(gap, 2), anchor="w")
+        line(t["help_title"], 12, "bold", gap=18)
+        line(t["help_first"], 9, "bold", "#c58bff", gap=10)
+        for n, step in enumerate(t["help_steps"], 1):
+            line(f"{n}.  {step}")
+        line(t["help_before"], 9, "bold", "#c58bff", gap=12)
+        line(t["help_again"])
+        ok = tk.Label(w, text="OK", font=(FONT, 10, "bold"), fg="#3dff9a", bg="#16382a", padx=22, pady=4, cursor="hand2")
+        ok.pack(pady=(14, 16))
+        ok.bind("<Button-1>", lambda e: w.destroy())
+        w.update_idletasks()                    # in sovrimpressione, al centro del programma, senza uscire dallo schermo
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - w.winfo_reqwidth()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - w.winfo_reqheight()) // 2
+        w.geometry(f"+{x}+{max(0, y)}")
 
     def mode(self):
         return "full" if any(self.open.values()) else "compact"
@@ -490,11 +546,16 @@ class App:
             f.seek(self.conv_pos)
             chunk = f.read()
         self.conv_pos += len(chunk)
+        sent = False
         for ln in chunk.decode("utf-8", errors="replace").splitlines():
             try:
-                self.add_entry(json.loads(ln))
+                e = json.loads(ln)
+                self.add_entry(e)
+                sent = sent or e.get("kind") == "user"
             except ValueError:
                 pass
+        if sent:                        # hai mandato un messaggio: controllo subito che una chat lo stia ascoltando
+            self.check_chats()
 
     def update_chat(self):
         """Nome della chat che riceve i messaggi vocali (stessa scelta di watch_inbox: vc.active_session)."""
@@ -582,6 +643,15 @@ class App:
                 self.win.config(text=(t["window_open"].format(int(left)) if left > 0 else t["say_wake"]))
         self.target = target
         self.update_chat()
+        self.show_hold()
+        if self.help and self.help.winfo_exists() and self.linked_chat():   # collegata: le istruzioni non servono più
+            self.help.destroy()
+        if pid and vc.HOLD.exists() and (d or {}).get("state") != "speaking":
+            self.win.config(text=t["hold_hint"])
+            if d.get("held"):                   # ciò che ho raccolto finora, sotto la sfera
+                self.last_text = f"{t['you']}: {d.get('heard', '')}"
+                self.last.config(fg="#ffc247")
+                self.show_last()
 
     # ---- animazione della sfera (ogni ~50 ms) ----
     def draw(self):
