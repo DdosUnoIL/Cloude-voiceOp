@@ -15,6 +15,7 @@ import time
 
 import lang
 import voice_common as vc
+import follow  # noqa: E402
 import router
 import web
 import typer
@@ -203,8 +204,8 @@ def play(arr, srate, out_idx):
         if stop_play.is_set():
             outdata[:] = 0
             raise sd.CallbackStop
+        outdata[:] = 0
         outdata[:n, 0] = arr[pos[0]:pos[0] + n]
-        outdata[n:] = 0
         pos[0] += n
         if n < frames:
             raise sd.CallbackStop
@@ -257,17 +258,19 @@ def say(text):
         speaking.clear()          # dopo che parlo NON si apre la finestra: serve sempre «Claude» (altrimenti il mio eco entra come tuo messaggio)
 
 
-def user_has_floor():
+def user_has_floor(strict=False):
     """L'utente sta parlando a Claude: frase in corso, pausa appena fatta, o frasi raccolte con «Rifletto» non ancora inviate."""
     speaking_now = LIVE.get("in_speech") and (LIVE.get("valid") or not LIVE.get("checked"))
+    if strict and (LIVE.get("in_speech") or time.time() - LIVE.get("sound_ts", 0) < 6.0):
+        return True                  # per le notizie basta che tu stia parlando, anche senza il nome, e una pausa più lunga
     return bool(speaking_now or held or time.time() - LIVE.get("voice_ts", 0) < 3.0)
 
 
-def wait_for_user(limit=90.0):
+def wait_for_user(limit=90.0, strict=False):
     """Non parlare sopra chi sta parlando: il discorso andrebbe perso. Con frasi in attesa di «Invia» aspetto quanto serve;
     altrimenti ponytail: tetto fisso, per non restare muti se il microfono sente un rumore continuo."""
     end = time.time() + limit
-    while user_has_floor() and (held or time.time() < end) and not stop_flag.is_set():
+    while user_has_floor(strict) and (held or time.time() < end) and not stop_flag.is_set():
         time.sleep(0.1)
 
 
@@ -280,7 +283,7 @@ def speaker_loop():
             finally:
                 p.unlink(missing_ok=True)
             if text:
-                wait_for_user()
+                wait_for_user(300.0, True) if p.name.endswith(".news.txt") else wait_for_user()
                 log(f"PARLA: {text[:160]}")
                 global previewing
                 previewing = p.name.endswith(".preview.txt")
@@ -360,11 +363,29 @@ def flush_held():
         send(text, True)
 
 
-def send(rest, woke):
+def flush_typed():
+    """Il testo della casella nella finestra: va alla chat com'è (un link non diventa un comando)."""
+    try:
+        text = " ".join(vc.TYPED.read_text(encoding="utf-8").split())
+        vc.TYPED.unlink()
+    except OSError:
+        return
+    if text:
+        send(text, True, typed_by_hand=True)
+
+
+def send(rest, woke, typed_by_hand=False):
     global window_until
     if woke:                           # la finestra si prolunga SOLO con la parola di attivazione (o dopo che Claude parla): il rumore di fondo non la tiene aperta
         window_until = time.time() + C["conversation_window_s"]
-    done = router.handle(rest) if woke else None       # comando al computer: fatto qui, non va a nessuna IA
+    said = follow.command(rest) if woke else None
+    if said is not None:
+        log(f"CANALE: {rest[:100]} -> {said}")
+        vc.conv_append("user", rest)
+        if said:
+            vc.enqueue_speech(said, dedupe_s=0)
+        return
+    done = router.handle(rest) if woke and (not typed_by_hand or router.addressed(rest)) else None       # comando al computer: fatto qui, non va a nessuna IA
     if done is not None:
         log(f"COMANDO: {rest[:100]} -> {done or 'fatto'}")
         LIVE.update(heard=rest, heard_ts=time.time(), outcome="sent")
@@ -456,6 +477,8 @@ def listen_loop():
     LIVE.update(valid=False, checked=False)
     sil_max = int(C["silence_end_s"] * SR / CH)
     vc.SEND.unlink(missing_ok=True)
+    vc.TYPED.unlink(missing_ok=True)
+    follow.start(log, whisper)
     set_status("listening")
     log(f"In ascolto. Parola di attivazione: {C['wake_name']}")
     with sd.RawInputStream(samplerate=SR, channels=1, dtype="int16", blocksize=CH, device=in_dev, callback=cb):
@@ -472,6 +495,8 @@ def listen_loop():
                 write_live()
                 if not in_speech and (vc.SEND.exists() or (held and not vc.HOLD.exists())):
                     flush_held()
+                if vc.TYPED.exists():
+                    flush_typed()
             if not speaking.is_set():
                 roll.clear()
             elif spk_mode and (not in_speech or not interrupt.is_set()):
@@ -568,6 +593,7 @@ def listen_loop():
                         if LIVE.get("valid"):
                             LIVE["voice_ts"] = time.time()     # se riprendi dopo una pausa breve, non ti parlo sopra
                         set_status("listening")
+                    LIVE["sound_ts"] = time.time()          # hai appena detto qualcosa, col nome o senza
                     buf, in_speech, silence, speech_chunks = [], False, 0, 0
                     checked = False; LIVE.update(valid=False, checked=False)
                     vad.reset(); pre.clear()

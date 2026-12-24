@@ -49,6 +49,12 @@ If no chat is listening, the sentence goes into VS Code; without VS Code, Claude
 
 Screenshot to a web AI: "ask Gemini about a screenshot of my screen" opens the page, pastes the picture and your question, and reads the answer. The picture **is sent to that service**.
 
+## Channels and videos in your language (new in 1.9)
+
+Say "follow the channel ynetalerts" and every new post of that public Telegram channel is translated and read to you. Copy a video link and say "translate in real time": the video plays muted and you hear the translation. Translation uses your Claude Code account.
+
+[Watch the demo](https://cdn.jsdelivr.net/gh/DdosUnoIL/Cloude-voiceOp@main/docs/demo_traduzione.mp4) (Italian)
+
 ## Languages
 
 | Code | Language | Voices | | Code | Language | Voices |

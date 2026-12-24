@@ -1,0 +1,594 @@
+"""«Segui»: i messaggi nuovi di un canale Telegram pubblico, tradotti nella tua lingua e letti. Si legge la pagina pubblica
+t.me/s/<canale>: niente schermo, niente account, niente segnato come letto. Solo canali pubblici: gruppi e chat private no."""
+import ctypes
+import difflib
+import functools
+import html
+import importlib.util
+import json
+import os
+import pathlib
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+import wave
+
+import loopback
+import router
+import typer
+import voice_common as vc
+
+EVERY_S = 30
+MAX_VIDEO = 100 * 1024 * 1024
+CHUNK = 700             # caratteri trascritti per volta: la voce comincia senza aspettare la fine del video
+whisper = None          # il modello del ponte, che lo passa a start()
+waiting = 0.0           # fino a quando aspetto il link di un video
+halt = threading.Event()
+playing = []            # traduzioni di video in corso: intanto le notizie aspettano
+log = print             # il registro del ponte, che lo passa a start()
+MAX_NEW = 3             # un canale molto attivo non deve parlare senza fine: solo gli ultimi
+LINK = re.compile(r"^(?:https?://)?t\.me/(?:s/)?([A-Za-z]\w{3,31})/?$")
+FOLLOW = re.compile(r"^(?:segui|follow)\s+(?:(?:il\s+|the\s+)?(?:canale|channel)[\s,]+)?@?([A-Za-z]\w{3,31})(?:\s+(?:su|on)\s+telegram)?[.!]?$", re.I)
+UNFOLLOW = re.compile(r"^(?:smetti di seguire|non seguire più|stop following|unfollow)\b(?:\s+(?:il\s+|the\s+)?(?:canale|channel))?[\s,:]*(.*?)[.!]?$", re.I)
+WRITE = re.compile(r"^(?:scrivi|write)\s+(?:nel|sul|in the|on the)\s+(?:canale|channel)\b[\s,:]*(.+)$", re.I | re.S)
+VIDEO = re.compile(r"^(?:traduci|traducimi|translate)\s+(?:il\s+|the\s+|l'ultimo\s+|questo\s+|this\s+)?video\b", re.I)
+STOP_VIDEO = re.compile(r"^(?:ferma|stop|basta)\s+(?:il\s+|the\s+)?video\b", re.I)
+URL = re.compile(r"https?://[^\s\"'<>]+")
+POST = re.compile(r"^https?://t\.me/(?:s/)?([A-Za-z]\w{3,31})/(\d+)")
+CDN = re.compile(r"^https://[^/]+\.(?:telesco\.pe|telegram-cdn\.org|cdn-telegram\.org)/")
+FILE = re.compile(r'[A-Za-z]:\\[^"<>|?*\r\n]+?\.(?:mp4|mkv|mov|webm|avi)\b', re.I)      # «Copia come percorso»
+ELSEWHERE = re.compile(r"youtube|facebook|instagram|tiktok|twitter|social|link", re.I)
+LISTEN = re.compile(r"^(?:ascolta|ascoltare|listen to)\s+(?:il\s+|the\s+|questo\s+|this\s+)?video\b", re.I)
+LIVE_VIDEO = re.compile(r"^(?:prova (?:a|ad) )?(?:(?:avvia|fai partire|play)\b.{0,20}?\b(?:e|and)\s+)?(?:ascolta\w*|tradu\w+|listen to|translate)\b.*\b(?:tempo reale|diretta|real time|live)\b", re.I)
+QUIET_S = 10            # silenzio che chiude l'ascolto del video
+ALIASES = {"ynet": "ynetalerts", "inet": "ynetalerts"}     # come il riconoscimento vocale scrive i nomi
+
+
+def during_video(run):
+    @functools.wraps(run)
+    def wrapped(*args):
+        playing.append(run)
+        try:
+            return run(*args)
+        finally:
+            playing.remove(run)
+    return wrapped
+
+
+def following():
+    v = vc.cfg().get("follow") or []
+    return [v] if isinstance(v, str) else list(v)
+
+
+def local_video(text):
+    """Il percorso di un video sul PC scritto in `text`, se il file c'è."""
+    found = FILE.search(text)
+    return found.group(0) if found and os.path.isfile(found.group(0)) else None
+
+
+def channel(word, among=None):
+    """Il canale già noto chiamato così, anche se il riconoscimento lo storpia un po'; altrimenti None."""
+    low = word.lower().strip(" .,:!")
+    low = ALIASES.get(low, low)
+    known = {x.lower(): x for x in (vc.cfg()["follow_list"] if among is None else among)}
+    near = [low] if low in known else difflib.get_close_matches(low, known, 1, 0.6)
+    return known[near[0]] if near else None
+
+
+def follow(name):
+    name = ALIASES.get(name.lower(), name)
+    try:
+        posts = fetch(name)
+    except OSError:
+        posts = []
+    if not posts:                                        # nome sbagliato, o gruppo privato: la pagina pubblica non c'è
+        return vc.tr()["r_notfound"].format(name)
+    vc.set_option("follow_list", list(dict.fromkeys([*vc.cfg()["follow_list"], name])))
+    vc.set_option("follow", [*[x for x in following() if x != name], name])
+    return vc.tr()["r_follow"].format(name)
+
+
+def command(text):
+    """Frase o testo della casella: None se non riguarda i canali o i video, altrimenti la risposta da dire ("" = sto facendo)."""
+    global waiting
+    text = text.strip()
+    found = URL.search(text)
+    if found and time.time() < waiting:                  # il link che aspettavo, incollato nella casella
+        return translate_video(found.group(0))
+    if local_video(text) and FILE.fullmatch(text.strip('"')):      # solo il percorso, incollato nella casella
+        halt.clear()
+        threading.Thread(target=synced_link, args=(local_video(text),), daemon=True).start()
+        return ""
+    if STOP_VIDEO.match(text) or playing and text.lower().strip(" .!") in ("ferma", "fermati", "stop", "basta"):
+        halt.set()
+        waiting = 0.0
+        return ""
+    if LIVE_VIDEO.match(text):
+        halt.clear()
+        copied = clipboard()
+        link = found or URL.search(copied)
+        source = local_video(text) or local_video(copied) or link and link.group(0)
+        if source and shutil.which("ffplay"):                # lo avvio io, al passo con la traduzione
+            threading.Thread(target=synced_link, args=(source,), daemon=True).start()
+            return ""
+        if not source and following() and shutil.which("ffplay"):      # nessun link: avvio l'ultimo video dei canali seguiti
+            threading.Thread(target=latest_video, args=(following()[::-1],), daemon=True).start()
+            return ""
+        threading.Thread(target=live_video, daemon=True).start()     # non scaricabile: lo avvii tu
+        return vc.tr()["r_listen"]
+    if LISTEN.match(text):
+        halt.clear()
+        threading.Thread(target=live_video, daemon=True).start()
+        return vc.tr()["r_listen"]
+    if VIDEO.match(text):
+        link = found or URL.search(clipboard())
+        if link:
+            return translate_video(link.group(0))
+        if following() and not ELSEWHERE.search(text):
+            halt.clear()
+            threading.Thread(target=video, args=(following()[::-1],), daemon=True).start()     # dall'ultimo aggiunto
+            return ""
+        waiting = time.time() + 90
+        threading.Thread(target=wait_link, args=(clipboard(),), daemon=True).start()
+        return vc.tr()["r_copy_link"]
+    m = LINK.match(text) or FOLLOW.match(text)
+    if m:
+        return follow(m.group(1))
+    m = UNFOLLOW.match(text)
+    if m:
+        said = m.group(1).strip()
+        if not said or said.lower() in ("tutti", "tutto", "nessuno", "all", "everything"):
+            vc.set_option("follow", [])
+            return vc.tr()["r_unfollow"]
+        name = channel(said.replace(" ", ""), following())
+        if not name:                                     # non indovino: meglio non togliere quello sbagliato
+            return vc.tr()["r_notfound"].format(said)
+        vc.set_option("follow", [x for x in following() if x != name])
+        return vc.tr()["r_unfollow_one"].format(name)
+    m = WRITE.match(text)
+    if m:
+        first, _, rest = m.group(1).partition(" ")
+        name, message = (channel(first), rest) if channel(first) else ((following() or [""])[-1], m.group(1))
+        if not name or not message.strip():
+            return vc.tr()["r_who"]
+        threading.Thread(target=write, args=(name, message.strip()), daemon=True).start()
+        return ""
+    return None
+
+
+def front_program():
+    """Nome del file del programma in primo piano, minuscolo."""
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    pid, buf, size = ctypes.c_ulong(), ctypes.create_unicode_buffer(500), ctypes.c_ulong(500)
+    u.GetWindowThreadProcessId(u.GetForegroundWindow(), ctypes.byref(pid))
+    handle = k.OpenProcess(0x1000, False, pid.value)
+    k.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size))
+    k.CloseHandle(handle)
+    return pathlib.Path(buf.value).name.lower()
+
+
+def write(name, message):
+    """Traduce nella lingua del canale, lo apre in Telegram e scrive. Invio non si preme mai: mandi tu."""
+    try:
+        posts = fetch(name)
+    except OSError:
+        posts = []
+    out = router.translate(message, sample=posts[-1][1][:400]) if posts else None
+    if out:
+        os.startfile(f"tg://resolve?domain={name}")          # name è solo lettere, cifre e _
+        time.sleep(2.5)
+        if front_program() == "telegram.exe" and typer.write(out):
+            vc.conv_append("note", f"{name}: {out}")
+            vc.enqueue_speech(vc.tr()["r_typed"], dedupe_s=0)
+            return
+    fail("why_telegram" if out else router.why if posts else "why_channel")
+
+
+def parse(page):
+    """[(numero, testo)] dei messaggi con del testo, dal più vecchio."""
+    out = []
+    for block in page.split('data-post="')[1:]:
+        num = re.match(r'[^/"]+/(\d+)"', block)
+        body = re.search(r'js-message_text"[^>]*>(.*?)</div>', block, re.S)
+        if num and body:
+            text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", body.group(1))).split())
+            out.append((int(num.group(1)), text))
+    return out
+
+
+def get(url):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30)
+
+
+def page_of(name):
+    with get(f"https://t.me/s/{name}") as r:
+        return r.read().decode("utf-8", errors="replace")
+
+
+def fetch(name):
+    return parse(page_of(name))
+
+
+def last_video(page):
+    """L'indirizzo dell'ultimo video della pagina, solo dai server di Telegram; None se non ce n'è."""
+    found = re.findall(r'<video[^>]*\ssrc="(https://[^"/]+\.(?:telesco\.pe|telegram-cdn\.org|cdn-telegram\.org)/[^"]+)"', page)
+    return html.unescape(found[-1]) if found else None
+
+
+def clipboard():
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    u.GetClipboardData.restype = k.GlobalLock.restype = ctypes.c_void_p
+    k.GlobalLock.argtypes = k.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    if not u.OpenClipboard(None):
+        return ""
+    try:
+        handle = u.GetClipboardData(13)                  # CF_UNICODETEXT
+        pointer = handle and k.GlobalLock(handle)
+        if not pointer:
+            return ""
+        try:
+            return ctypes.wstring_at(pointer)[:2000]
+        finally:
+            k.GlobalUnlock(handle)
+    finally:
+        u.CloseClipboard()
+
+
+def wait_link(before):
+    """Aspetta che copi il link del video (o che lo incolli nella casella, vedi command)."""
+    global waiting
+    while time.time() < waiting:
+        time.sleep(1)
+        now = clipboard()
+        found = now != before and URL.search(now)
+        if found:
+            translate_video(found.group(0))
+            return
+
+
+def translate_video(url):
+    global waiting
+    waiting = 0.0
+    halt.clear()
+    said = vc.tr()["r_video"].rstrip(".。")
+    vc.conv_append("note", f"{said} ({url})")                  # nella finestra il link intero, da copiare
+    vc.enqueue_speech(f"{said}: {url.split('/')[2].removeprefix('www.')}", dedupe_s=0)    # a voce solo il sito
+    threading.Thread(target=video_link, args=(url,), daemon=True).start()
+    return ""
+
+
+def install_tool():
+    """True se yt-dlp c'è, o se dici «Sì» alla finestrella e si installa. Senza il tuo «Sì» non si scarica niente."""
+    if importlib.util.find_spec("yt_dlp"):
+        return True
+    yes = ctypes.windll.user32.MessageBoxW(None, vc.tr()["r_need_tool"], "Voice Operator", 0x4 | 0x20 | 0x10000 | 0x40000) == 6
+    if not yes:
+        return False
+    uv = shutil.which("uv")
+    cmd = [uv, "pip", "install", "--python", sys.executable, "yt-dlp"] if uv else [sys.executable, "-m", "pip", "install", "yt-dlp"]
+    subprocess.run(cmd, capture_output=True, timeout=600, creationflags=subprocess.CREATE_NO_WINDOW)
+    importlib.invalidate_caches()
+    return bool(importlib.util.find_spec("yt_dlp"))
+
+
+def save(url, clip):
+    with get(url) as r:
+        data = r.read(MAX_VIDEO + 1)
+    if len(data) <= MAX_VIDEO:
+        clip.write_bytes(data)
+
+
+def chunks(pieces, size=CHUNK):
+    """I segmenti di Whisper riuniti in blocchi di circa `size` caratteri."""
+    out = ""
+    for piece in pieces:
+        out = f"{out} {piece.strip()}".strip()
+        if len(out) >= size:
+            yield out
+            out = ""
+    if out:
+        yield out
+
+
+@during_video
+def speak_clip(clip, name):
+    """Whisper ascolta sul PC (il video non si riproduce), poi un blocco alla volta si traduce e si legge.
+    "" se ho detto qualcosa, altrimenti la chiave del motivo."""
+    speech, _ = whisper.transcribe(str(clip), vad_filter=True)
+    said, why = False, "why_speech"
+    for heard in chunks(s.text for s in speech):
+        if halt.is_set():
+            return ""
+        out = router.translate(heard)
+        if out and not halt.is_set():
+            vc.conv_append("note", f"{name} (video): {out}")
+            vc.enqueue_speech(out, dedupe_s=0)
+            said = True
+        elif not out:
+            why = router.why
+    return "" if said else why
+
+
+def fail(why, error=None):
+    """«Non riesco a tradurre» da solo non serve: dico sempre anche perché."""
+    text = f"{vc.tr()['r_translate_no']} {vc.tr()[why]}"
+    if error:
+        text = f"{text} ({type(error).__name__})"
+        log(f"VIDEO {error!r}")
+    vc.enqueue_speech(text, dedupe_s=0)
+
+
+def no_download():
+    return "why_download" if importlib.util.find_spec("yt_dlp") else "why_tool"
+
+
+def louder(block):
+    """Riporta il parlato a un volume buono anche se il video è basso."""
+    import numpy as np
+    a = np.frombuffer(block, np.int16).astype(np.float32)
+    peak = float(np.abs(a).max()) if a.size else 0.0
+    return (a * min(30.0, 20000 / peak) if peak else a).astype(np.int16).tobytes()
+
+
+def record(piece, wait_s=90, max_s=3600):
+    """Ascolta ciò che il PC suona, tranne la mia voce, e passa a `piece` pezzi di 4-8 secondi tagliati sulle pause.
+    Finisce dopo QUIET_S secondi di silenzio. False se non ha sentito niente."""
+    import numpy as np
+    got, loud = [], 0.0
+    with loopback.Capture() as capture:
+        start = cut = time.time()
+        while not halt.is_set() and time.time() - start < max_s:
+            time.sleep(0.01)     # oltre i 20 ms Windows butta via l'audio non ancora letto
+            data = capture.read()
+            got.append(data)
+            if data and np.abs(np.frombuffer(data, np.int16).astype(np.int32)).mean() > 15:    # il video può essere basso
+                loud = time.time()
+            now = time.time()
+            if loud <= cut:
+                if now - cut > 1:                       # niente di nuovo: tengo solo l'ultimo secondo
+                    got, cut = got[-100:], now - 1
+            elif now - cut > 8 or now - cut > 4 and now - loud > 0.3:
+                piece(louder(b"".join(got)))
+                got, cut = [], now
+            if now - (loud or start) > (QUIET_S if loud else wait_s):
+                break
+    if loud > cut and not halt.is_set():
+        piece(louder(b"".join(got)))
+    return bool(loud)
+
+
+def save_wave(path, block):
+    with wave.open(str(path), "wb") as w:
+        w.setparams((1, 2, loopback.RATE, 0, "NONE", ""))
+        w.writeframes(block)
+
+
+@during_video
+def live_video():
+    """Diretta di un video che avvii tu: mentre suona, i pezzi si traducono e si leggono con qualche secondo di ritardo."""
+    pieces, said, why = queue.Queue(), [], ["why_speech"]
+
+    def work(folder):
+        while (item := pieces.get()) is not None:
+            if halt.is_set():
+                continue
+            clip = pathlib.Path(folder, "piece.wav")
+            try:
+                save_wave(clip, item)
+                speech, _ = whisper.transcribe(str(clip), vad_filter=True)
+                heard = " ".join(s.text.strip() for s in speech)
+                out = heard and router.translate(heard)
+                if out and not halt.is_set():
+                    vc.enqueue_speech(out, dedupe_s=0)          # la finestra la mostra quando la leggo
+                    said.append(1)
+                elif heard:
+                    why[0] = router.why
+            except Exception as e:  # noqa: BLE001 — un pezzo perso non ferma la diretta
+                log(f"DIRETTA {e!r}")
+
+    ok, error = False, None
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            worker = threading.Thread(target=work, args=(folder,), daemon=True)
+            worker.start()
+            try:
+                ok = record(pieces.put)
+            finally:
+                pieces.put(None)
+                worker.join(120)
+    except Exception as e:  # noqa: BLE001 — Windows troppo vecchio, nessuna uscita audio
+        error = e
+    if not halt.is_set() and not (ok and said):
+        fail("why_error" if error else why[0] if ok else "why_silence", error)
+
+
+def download(url, folder, pattern):
+    """Il file del video nella cartella: quelli di Telegram dalla pagina pubblica, gli altri con yt-dlp.
+    "" se è troppo grande per la pagina pubblica, None se non riesce."""
+    if os.path.isfile(url):                              # già sul PC: si usa dov'è
+        return pathlib.Path(url)
+    post = POST.match(url)
+    if CDN.match(url):
+        save(url, pathlib.Path(folder, "video.mp4"))
+    elif post:
+        with get(f"https://t.me/{post.group(1)}/{post.group(2)}?embed=1&mode=tme") as r:
+            source = last_video(r.read().decode("utf-8", errors="replace"))
+        if not source:
+            return ""
+        save(source, pathlib.Path(folder, "video.mp4"))
+    elif not install_tool():
+        return None
+    else:
+        subprocess.run([sys.executable, "-m", "yt_dlp", "-f", pattern, "--no-playlist", "--max-filesize", "100M",
+                        "-o", str(pathlib.Path(folder, "video.%(ext)s")), "--", url],
+                       capture_output=True, timeout=600, creationflags=subprocess.CREATE_NO_WINDOW)
+    return next((x for x in pathlib.Path(folder).glob("video.*") if x.suffix != ".part"), None)
+
+
+@during_video
+def video_link(url):
+    """Un video dal link, letto tradotto senza riprodurlo."""
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            clip = download(url, folder, "bestaudio/best")
+            if clip == "":
+                return vc.enqueue_speech(vc.tr()["r_too_big"], dedupe_s=0)
+            why = speak_clip(clip, "link") if clip else no_download()
+            if why:
+                fail(why)
+    except Exception as e:  # noqa: BLE001 — rete, formato, video senza audio: lo dico a voce
+        fail("why_error", e)
+
+
+def timed(segments, size=180):
+    """(secondo d'inizio, testo) a blocchi brevi: più sono corti, più la voce sta al passo."""
+    start, out = 0.0, ""
+    for s in segments:
+        start = start if out else s.start
+        out = f"{out} {s.text.strip()}".strip()
+        if len(out) >= size or out.endswith((".", "?", "!")) and len(out) > 60:
+            yield start, out
+            out = ""
+    if out:
+        yield start, out
+
+
+def latest_video(names):
+    """«Avvialo tu» senza un link: l'ultimo video scaricabile dei canali seguiti, dall'ultimo aggiunto."""
+    for name in names:
+        try:
+            url = last_video(page_of(name))
+        except OSError as e:
+            log(f"VIDEO {name}: {e!r}")
+            continue
+        if url:
+            vc.enqueue_speech(vc.tr()["r_latest"].format(name), dedupe_s=0)
+            return synced_link(url)
+    fail("why_novideo")
+
+
+@during_video
+def synced_link(url):
+    """Diretta di un video scaricabile: lo riproduco io senza audio e leggo la traduzione, al suo secondo."""
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            clip = download(url, folder, "best[height<=720]/best")
+            if clip == "":                                   # troppo grande: lo avvii tu nell'app e io ascolto il PC
+                vc.enqueue_speech(vc.tr()["r_listen"], dedupe_s=0)
+                return live_video()
+            if not clip:
+                return fail(no_download())
+            speech, _ = whisper.transcribe(str(clip), vad_filter=True)
+            ready, why = queue.Queue(), ["why_speech"]
+
+            def translate_ahead():
+                try:
+                    for start, heard in timed(speech):
+                        if halt.is_set():
+                            break
+                        out = router.translate(heard)
+                        if out:
+                            ready.put((start, out))
+                        else:
+                            why[0] = router.why
+                finally:
+                    ready.put(None)
+
+            worker = threading.Thread(target=translate_ahead, daemon=True)
+            worker.start()
+            while ready.qsize() < 2 and worker.is_alive() and not halt.is_set():     # un po' di vantaggio prima di partire
+                time.sleep(0.2)
+            if not ready.qsize() or ready.queue[0] is None:       # deque: niente fette
+                return fail(why[0])
+            player = subprocess.Popen([shutil.which("ffplay"), "-autoexit", "-loglevel", "quiet", "-window_title", "Voice Operator - video",
+                                       "-an", str(clip)])
+            try:
+                t0 = time.time()
+                while not halt.is_set() and player.poll() is None:
+                    item = ready.queue[0] if ready.qsize() else ()
+                    if item is None:
+                        break
+                    if item and time.time() - t0 >= item[0]:
+                        vc.enqueue_speech(ready.get()[1], dedupe_s=0)
+                    time.sleep(0.2)
+                while player.poll() is None and not halt.is_set():
+                    time.sleep(0.3)
+            finally:
+                player.kill()
+                player.wait(10)
+    except Exception as e:  # noqa: BLE001
+        fail("why_error", e)
+
+
+def video(names):
+    """Il video più recente del primo canale che ne ha uno. Si scarica, si traduce, si legge e il file si cancella."""
+    why, error = "why_novideo", None
+    try:
+        for name in names:
+            url = last_video(page_of(name))
+            if url:
+                with tempfile.TemporaryDirectory() as folder:
+                    clip = pathlib.Path(folder, "video.mp4")
+                    save(url, clip)
+                    why = speak_clip(clip, name) if clip.exists() else "why_download"
+                break
+    except Exception as e:  # noqa: BLE001
+        why, error = "why_error", e
+    if why:
+        fail(why, error)
+
+
+def news(posts, last):
+    """I messaggi da leggere: la prima volta solo l'ultimo."""
+    return posts[-1:] if last is None else [p for p in posts if p[0] > last][-MAX_NEW:]
+
+
+def seen():
+    """L'ultimo messaggio già letto di ogni canale: resta anche chiudendo il programma o togliendo il canale."""
+    try:
+        return json.loads((vc.RUN / "follow_seen.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def mark(name, num):
+    vc.RUN.mkdir(parents=True, exist_ok=True)
+    (vc.RUN / "follow_seen.json").write_text(json.dumps({**seen(), name: num}), encoding="utf-8")
+
+
+def loop(log):
+    checked, due = set(), 0
+    while True:
+        time.sleep(2)
+        if playing:                                                  # prima finisce il video, poi le notizie
+            continue
+        names = following()
+        checked &= set(names)                                        # un canale appena aggiunto si legge subito
+        if time.time() < due and set(names) <= checked:
+            continue
+        due = time.time() + EVERY_S
+        for name in names:
+            try:
+                checked.add(name)
+                for num, text in news(fetch(name), seen().get(name)):
+                    if playing or name not in following():
+                        break
+                    out = router.translate(text)
+                    if out:
+                        vc.conv_append("note", f"{name}: {out}")
+                        vc.enqueue_speech(f"{name}. {out}" if len(names) > 1 else out, dedupe_s=0, news=True)
+                    mark(name, num)
+            except OSError as e:
+                log(f"SEGUI {name}: {e!r}")
+
+
+def start(logger, model=None):
+    global whisper, log
+    whisper, log = model, logger
+    threading.Thread(target=loop, args=(logger,), daemon=True).start()

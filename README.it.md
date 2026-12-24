@@ -10,6 +10,12 @@ Riconoscimento (Whisper) e sintesi (Piper, Kokoro) girano sul tuo PC: **l'audio 
 ![Demo: si parla a Claude Code e si sente la risposta](docs/demo.gif)
 
 ▶ [Guardalo con l'audio](docs/demo.mp4). Demo sceneggiata (in inglese): registrazione vera di finestre vere (VS Code, Claude Code su un progetto usa e getta, Gemini, ChatGPT) con profili vuoti. Uno script passa le frasi al programma come testo e le pronuncia con voci sintetiche; nelle scene web scrive nella pagina al posto dell'estensione.
+
+## Canali e video nella tua lingua (dalla 1.9)
+
+Di' «segui il canale ynetalerts» e ogni messaggio nuovo di quel canale Telegram pubblico arriva tradotto e letto. Copia il link di un video e di' «traduci in tempo reale»: il video va senza audio e senti la traduzione. La traduzione usa il tuo account di Claude Code.
+
+[Guarda la demo](https://cdn.jsdelivr.net/gh/DdosUnoIL/Cloude-voiceOp@main/docs/demo_traduzione.mp4)
 
 ## Chat sul web: Gemini, ChatGPT, Claude (beta)
 

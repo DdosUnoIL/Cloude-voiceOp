@@ -9,12 +9,14 @@ Con --autostart accende anche il ponte se è spento. Chiudere la finestra NON sp
 import json
 import math
 import os
+import pathlib
 import subprocess
 import sys
 import time
 import tkinter as tk
 from tkinter import font as tkfont
 
+import follow
 import orb
 import router
 import typer
@@ -78,6 +80,12 @@ def default_geometry(sw, sh, size=SIZES_DEFAULT["compact"]):
     return f"{w}x{h}+{max(0, sw - w - 30)}+40"
 
 
+def installed_whisper(used):
+    """I modelli di riconoscimento già scaricati (cache di Hugging Face), più quello in uso."""
+    hub = pathlib.Path(os.environ.get("HF_HOME") or pathlib.Path.home() / ".cache" / "huggingface") / "hub"
+    return sorted({used, *(d.name.split("faster-whisper-", 1)[1] for d in hub.glob("models--*faster-whisper-*") if any(d.glob("snapshots/*/model.bin")))})
+
+
 def read_sections():
     try:
         saved = json.loads(SECTIONS.read_text(encoding="utf-8"))
@@ -133,7 +141,7 @@ class App:
 
     def __init__(self, root):
         self.root = root
-        root.title("Voice Operator")
+        root.title(f"Voice Operator {vc.version()} — by Daniel M.")
         root.attributes("-topmost", True)
         root.minsize(300, 300)
         root.configure(bg=BG)
@@ -185,6 +193,15 @@ class App:
         self.last.grid(row=1, column=0, sticky="we", pady=(0, 4))
         self.last.bind("<Configure>", lambda e: self.show_last())
         self.last_text = ""
+        # casella per link e testi che a voce non si dettano: Invio o «Invia»
+        row = tk.Frame(card, bg=CARD)
+        row.grid(row=2, column=0, sticky="we", padx=8, pady=(0, 6))
+        self.entry = tk.Entry(row, font=(FONT, 10), width=1, fg=TXT, bg=CARD2, insertbackground=TXT, bd=0)
+        self.entry.pack(side="left", fill="x", expand=True, ipady=3)
+        self.entry.bind("<Return>", lambda e: self.send_text())
+        go = tk.Label(row, text=t["send"], font=(FONT, 9, "bold"), fg="#3dff9a", bg="#16382a", padx=8, cursor="hand2")
+        go.pack(side="left", fill="y", padx=(4, 0))
+        go.bind("<Button-1>", lambda e: self.send_text())
 
         # --- cronologia a «fumetti» (la più recente in alto) ---
         hf = tk.Frame(root, bg=BG)
@@ -237,6 +254,10 @@ class App:
         self.show_hold()
         root.bind("<Configure>", self.on_resize)
         self.greet = bool(vc.cfg().get("welcome_message"))   # saluto di benvenuto, una volta per apertura della finestra
+        user = vc._user_cfg()
+        if "user_name" not in user and "welcome_message" not in user:     # prima volta: come vuoi essere chiamato?
+            self.greet = False
+            self.root.after(500, self.name_window)
         self.phase = 0.0
         self.amp = 0.0
         self.live = None
@@ -274,10 +295,29 @@ class App:
         m.add_cascade(label=t["name"], menu=langs)
         self.lang_index = m.index("end")
         m.add_command(label=t["wake_label"] + "…", command=self.wake_window)
+        m.add_command(label=t["follow_menu"] + "…", command=self.follow_window)
         self.router_var = tk.BooleanVar(value=vc.cfg()["router"])
         m.add_checkbutton(label=t["r_menu"], variable=self.router_var, command=self.pick_router)
-        for key, model in (("r_model", router.model_name()), ("r_stt", "Whisper " + vc.cfg()["whisper_model"])):   # solo da leggere
-            m.add_command(label=t[key].format(model), state="disabled")
+        models = tk.Menu(m, **dark)      # tutti i modelli, con la spunta su quelli in uso
+        self.stt_var = tk.StringVar(value=vc.cfg()["whisper_model"])
+        self.tm_var = tk.StringVar(value=vc.cfg()["translate_model"])
+        def head(text):
+            models.add_command(label=text.format("").rstrip(" :："), state="disabled")
+        head(t["r_stt"])
+        for x in installed_whisper(vc.cfg()["whisper_model"]):
+            models.add_radiobutton(label=f"Whisper {x}", value=x, variable=self.stt_var, command=self.pick_stt)
+        models.add_separator()
+        head(t["r_model"])
+        used = router.model_name()
+        self.llm_var = tk.StringVar(value=used)
+        for x in sorted({used, *(f.stem for f in router.LLM.glob("*.gguf") if not f.stem.startswith("mmproj") and f.stem != "router")}):
+            models.add_radiobutton(label=x, value=x, variable=self.llm_var, state="normal" if x == used else "disabled")
+        models.add_separator()
+        head(t["translate"])
+        for x in ("haiku", "sonnet", "opus"):
+            models.add_radiobutton(label=f"Claude {x.title()}", value=x, variable=self.tm_var,
+                                   command=lambda: vc.set_option("translate_model", self.tm_var.get()))
+        m.add_cascade(label=t["models"], menu=models)
         m.add_command(label=f"Voice Operator {vc.version()}", state="disabled")
         self.narr = tk.BooleanVar(value=self.read_narr())
         m.add_checkbutton(label=t["narrate"], variable=self.narr, command=self.save_narr)
@@ -287,6 +327,14 @@ class App:
         self.power_index = m.index("end")
         self.speed_win = None
         dark_title(self.root)
+
+    def pick_stt(self):
+        """Il ponte carica il modello all'avvio: lo riavvio. Se manca lo scarica da sé (la prima volta ci mette)."""
+        x = self.stt_var.get()
+        if x != vc.cfg()["whisper_model"]:
+            vc.set_option("whisper_model", x)
+            if bridge_pid():
+                ctl("restart")
 
     def pick_router(self):
         """Comandi al computer: al primo uso scarica modello e motore (circa 1,6 GB), in una finestra che mostra l'avanzamento."""
@@ -318,6 +366,60 @@ class App:
         e.bind("<Return>", save)
         e.bind("<Escape>", lambda _: w.destroy())
 
+    def name_window(self):
+        """Chiesto una volta: Invio salva, Esc o chiudere vuol dire senza nome."""
+        w = tk.Toplevel(self.root, bg=CARD)
+        w.title("Voice Operator")
+        w.resizable(False, False)
+        dark_title(w)
+        w.attributes("-topmost", True)
+        w.geometry(f"+{self.root.winfo_rootx() + 30}+{self.root.winfo_rooty() + 80}")
+        tk.Label(w, text=self.t["name_ask"], font=(FONT, 10, "bold"), fg=TXT, bg=CARD).pack(padx=20, pady=(16, 4))
+        e = tk.Entry(w, font=(FONT, 13), width=20, justify="center", fg=TXT, bg=CARD2, insertbackground=TXT, bd=0)
+        e.pack(padx=20, pady=(4, 16), ipady=6)
+        e.focus_force()
+
+        def save(_=None):
+            vc.set_option("user_name", e.get().strip()[:40])
+            self.greet = True
+            w.destroy()
+
+        e.bind("<Return>", save)
+        e.bind("<Escape>", save)
+        w.protocol("WM_DELETE_WINDOW", save)
+
+    def follow_window(self):
+        """I canali seguiti, con la spunta: toglierla smette di seguire. Resta aperta finché non clicchi fuori (un menu si chiuderebbe)."""
+        w = tk.Toplevel(self.root, bg=CARD)
+        w.title(self.t["follow_menu"])
+        w.resizable(False, False)
+        dark_title(w)
+        w.attributes("-topmost", True)
+        w.geometry(f"+{self.root.winfo_rootx() + 40}+{self.root.winfo_rooty() + 80}")
+
+        def remove(name):
+            vc.set_option("follow", [x for x in follow.following() if x != name])
+            fill()
+
+        def fill():
+            for child in w.winfo_children():
+                child.destroy()
+            names = follow.following()
+            for name in names:
+                tk.Checkbutton(w, text=name, variable=tk.IntVar(w, 1), font=(FONT, 11), anchor="w", fg=TXT, bg=CARD, selectcolor=CARD2,
+                               activebackground=CARD2, activeforeground=TXT, command=lambda n=name: remove(n)).pack(fill="x", padx=16, pady=2)
+                w.winfo_children()[-1].select()
+            if not names:
+                tk.Label(w, text=self.t["follow_none"], font=(FONT, 11), fg=MUTED, bg=CARD, width=22).pack(padx=16, pady=12)
+            w.focus_force()
+
+        def left(_):             # il fuoco è uscito dalla finestrella: chiudo
+            w.after(100, lambda: w.winfo_exists() and not str(w.focus_displayof() or "").startswith(str(w)) and w.destroy())
+
+        w.bind("<FocusOut>", left)
+        w.bind("<Escape>", lambda _: w.destroy())
+        fill()
+
     def speed_window(self):
         """Il cursore della velocità, in una finestrella (in un menu non ci sta)."""
         if self.speed_win and self.speed_win.winfo_exists():
@@ -343,6 +445,17 @@ class App:
         vc.RUN.mkdir(parents=True, exist_ok=True)
         vc.HOLD.unlink() if vc.HOLD.exists() else vc.HOLD.touch()
         self.show_hold()
+
+    def send_text(self):
+        """A ponte spento il testo resta nella casella: niente va perso."""
+        text = self.entry.get().strip()
+        if not text or not bridge_pid():
+            return
+        vc.RUN.mkdir(parents=True, exist_ok=True)
+        tmp = vc.TYPED.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, vc.TYPED)
+        self.entry.delete(0, "end")
 
     def send_held(self):
         if vc.HOLD.exists():                    # con OFF il tasto è spento
@@ -534,8 +647,8 @@ class App:
         if kind not in labels:
             kind = "note"
         ts = time.strftime("%H:%M", time.localtime(e.get("ts", 0)))
-        if kind in ("user", "claude"):
-            self.last_text = f"{labels[kind]}: {e.get('text', '')}"
+        if kind in ("user", "claude", "note"):            # le note sono traduzioni e sottotitoli
+            self.last_text = f"{labels[kind]}: {e.get('text', '')}" if labels[kind] else e.get("text", "")
             self.last.config(fg="#baf5d0" if kind == "user" else "#dcc8ff")
             self.show_last()
         self.hist.config(state="normal")

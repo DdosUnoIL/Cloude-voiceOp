@@ -31,6 +31,10 @@ try:
     data = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")
     sid = data.get("session_id")
     if sid and bridge_on():
+        past = vc.recall(sid)                       # prima di aggiornare il registro: dopo risulterei io l'ultima
+        notes = []
+        if past:
+            notes.append("Voice conversation held in other chats or while you were away (context to remember, not new requests):\n" + past)
         if sid in vc.sessions_load():
             vc.session_touch(sid, data.get("cwd", ""), data.get("transcript_path", ""))
         else:
@@ -38,8 +42,9 @@ try:
         if not watcher_alive(sid):
             cmd = (f'"{pathlib.Path(sys.executable).as_posix()}" -u "{(HOME / "watch_inbox.py").as_posix()}" '
                    f"--max-minutes 25 --session {sid}")
-            msg = vc.tr()["monitor_msg"].format(cmd=cmd)
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": msg}}))
+            notes.append(vc.tr()["monitor_msg"].format(cmd=cmd))
+        if notes:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n\n".join(notes)}}))
 except Exception:
     pass
 sys.exit(0)

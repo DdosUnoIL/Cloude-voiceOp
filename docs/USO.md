@@ -52,6 +52,20 @@ Puoi dire tu il destinatario all'inizio, e vince sullo smistamento: «per Claude
 
 Cancellare, pagare, disinstallare, concedere permessi, Invio in terminali, finestre di dialogo e VS Code non si fanno a voce. Le frasi fisse dei comandi sono solo in italiano e inglese. Il modello è piccolo: le sue risposte sono semplici.
 
+## Canali e video (dalla 1.9)
+
+| Di' o scrivi | Cosa succede |
+|---|---|
+| segui il canale NOME | i messaggi nuovi del canale Telegram pubblico arrivano tradotti e letti |
+| smetti di seguire NOME | si ferma |
+| scrivi nel canale NOME, messaggio | tradotto e scritto in Telegram; Invio lo premi tu |
+| traduci il video | legge la traduzione del video di cui hai copiato il link |
+| traduci in tempo reale | riproduce senza audio il link o il file copiato e legge la traduzione al passo |
+| ascolta il video | lo avvii tu, la traduzione segue con qualche secondo di ritardo (Windows 10 2004 o più recente) |
+| ferma il video | si ferma |
+
+Per i siti diversi da Telegram serve yt-dlp: il programma chiede prima di installarlo.
+
 ## Comandi diretti
 
 `scripts\voice.ps1 status | start | stop | restart | lang <codice> | gui | devices | say "testo"`

@@ -37,4 +37,12 @@ threading.Timer(0.5, env["held"].clear).start()
 t0 = time.time()
 env["wait_for_user"](0.1)
 assert time.time() - t0 >= 0.45
+env["LIVE"].clear()
+env["LIVE"].update(in_speech=True, checked=True, valid=False)
+assert floor() is False and floor(True) is True             # notizie: aspettano anche se parli senza il nome
+env["LIVE"].clear()
+env["LIVE"]["sound_ts"] = time.time() - 4
+assert floor() is False and floor(True) is True
+env["LIVE"]["sound_ts"] = time.time() - 7
+assert floor(True) is False
 print("OK")

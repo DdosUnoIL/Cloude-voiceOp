@@ -20,6 +20,7 @@ HISTORY = RUN / "history.jsonl"    # storico completo (con orari)
 LOG = RUN / "bridge.log"
 PIDFILE = RUN / "bridge.pid"
 STATUS = RUN / "status.json"
+TYPED = RUN / "typed.txt"           # testo scritto o incollato nella finestra: il ponte lo invia
 CONV = RUN / "conversation.jsonl"  # cronologia completa (tu, Claude, scartate): la legge la finestra Voice Operator
 HOLD = RUN / "hold.flag"           # «Rifletto» acceso: le frasi si raccolgono e partono solo con «Invia»
 SEND = RUN / "send.flag"           # «Invia» premuto nella finestra
@@ -28,6 +29,9 @@ LIVE = RUN / "live.json"          # stato in tempo reale per la finestra Voice O
 # Le chiavi che dipendono dalla lingua (parole di attivazione, voce, frasi) stanno in lang.py.
 DEFAULT_CFG = {
     "wake_name": "Claude",          # parola di attivazione, si cambia dal menu della finestra
+    "follow_list": [],              # canali già seguiti: stanno nel menu «Segui canale»
+    "translate_model": "haiku",     # modello di Claude che traduce i canali
+    "follow": [],                   # canali Telegram pubblici seguiti: i messaggi nuovi si leggono tradotti
     "router": False,                # comandi al computer (router.py): si accende dal menu della finestra
     "language": "it",               # "it" | "en": si cambia con `voice.ps1 lang <codice>` o dal menu della finestra
     # Dopo un'attivazione (o dopo che Claude ha finito di parlare) si può continuare senza ridirla.
@@ -67,6 +71,8 @@ def cfg():
     if name.lower() != "claude":     # con Claude restano le varianti di come Whisper lo scrive
         c["wake_words"] = [name] if any("\u4e00" <= ch <= "\u9fff" for ch in name) else norm(name, lang)
         c["prompt_hint"] = c["prompt_hint"].replace("Claude", name)
+    if c.get("user_name") and "welcome_message" not in user:     # il saluto ti chiama per nome, in ogni lingua
+        c["welcome_message"] = LANGS.get(lang, LANGS["en"])["hello_name"].format(c["user_name"])
     return c
 
 
@@ -151,7 +157,7 @@ def pid_alive(pid):
         k.CloseHandle(h)
 
 
-def enqueue_speech(text, dedupe_s=90, preview=False):   # dedupe_s=0: parla sempre; preview: prova di voce, conta solo l'ultima
+def enqueue_speech(text, dedupe_s=90, preview=False, news=False):   # news: notizia di un canale, aspetta che tu abbia finito   # dedupe_s=0: parla sempre; preview: prova di voce, conta solo l'ultima
     """Accoda `text` alla voce. Lo stesso testo entro `dedupe_s` secondi parla UNA volta sola
     (aggancio Stop e comando `say` possono scattare entrambi per la stessa risposta)."""
     import hashlib
@@ -173,7 +179,7 @@ def enqueue_speech(text, dedupe_s=90, preview=False):   # dedupe_s=0: parla semp
     if preview:
         for old in SPEAK_DIR.glob("*.preview.txt"):
             old.unlink(missing_ok=True)
-    tmp = SPEAK_DIR / f"{_t.time_ns()}{'.preview' if preview else ''}.tmp"
+    tmp = SPEAK_DIR / f"{_t.time_ns()}{'.preview' if preview else '.news' if news else ''}.tmp"
     tmp.write_text(text, encoding="utf-8")
     tmp.rename(tmp.with_suffix(".txt"))
     return True
@@ -217,6 +223,30 @@ def conv_append(kind, text):
     RUN.mkdir(exist_ok=True)
     with open(CONV, "a", encoding="utf-8") as f:
         f.write(json.dumps({"ts": _t.time(), "kind": kind, "text": text}, ensure_ascii=False) + "\n")
+
+
+def recall(sid, limit=30, max_chars=4000):
+    """Ciò che è stato detto altrove da quando la chat `sid` era ferma: serve a chi passa dal terminale a VS Code o apre una chat nuova.
+    "" se nel frattempo nessun'altra chat è stata usata."""
+    reg = sessions_load()
+    since = reg.get(sid, {}).get("active", 0)
+    if sid in reg and not any(s != sid and v.get("active", 0) > since for s, v in reg.items()):
+        return ""
+    try:
+        with open(CONV, "rb") as f:
+            f.seek(max(0, f.seek(0, 2) - 65536))       # solo la coda: il file cresce per sempre
+            raw = f.read().decode("utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    out = []
+    for ln in raw:
+        try:
+            e = json.loads(ln)
+            if e["kind"] in ("user", "claude") and e["ts"] > since:
+                out.append(f"{e['kind']}: {' '.join(str(e['text']).split())}")
+        except (ValueError, KeyError, TypeError):
+            pass
+    return "\n".join(out[-limit:])[-max_chars:]
 
 
 CHOICE = RUN / "voice-choice.json"

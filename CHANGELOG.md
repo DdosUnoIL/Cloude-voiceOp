@@ -2,6 +2,16 @@
 
 What each version of Voice Operator improves. Newest first.
 
+## 1.9.0 — 2026-12-24
+- **Follow a channel**: new posts of public Telegram channels are translated into your language and read. Several channels at once; they wait while you are speaking or a video is being translated.
+- **Write in a channel**: say "write in the channel …": the text is translated into the channel's language and typed in Telegram. You press Enter.
+- **Video translation**: copy a link or a file path and say "translate in real time": the program plays it muted and reads the translation in step. For a video you play yourself, say "listen to the video": it translates a few seconds behind, without recording its own voice.
+- When a translation fails, it says why.
+- A text box in the window to type or paste text and links.
+- The conversation is remembered across chats.
+- "Models" menu with the installed models; version number in the window title.
+- Asks your name on first start.
+
 ## 1.8.0 — 2026-12-24
 - **No chat listening? Your sentence is not lost**: it goes into VS Code if it is open, otherwise Claude Code opens in a **minimized** terminal, otherwise the web AI gets it.
 - **Closing the window switches the voice off**.

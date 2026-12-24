@@ -54,6 +54,20 @@ You can name the recipient first, and it overrides the sorting: "for Claude …"
 
 Deleting, paying, uninstalling, granting permissions, Enter in terminals, dialogs and VS Code are never done by voice. The fixed command phrases are Italian and English only. The model is small: its answers are simple.
 
+## Channels and videos (new in 1.9)
+
+| Say or type | What happens |
+|---|---|
+| follow the channel NAME | new posts of the public Telegram channel are translated and read |
+| stop following NAME | stops |
+| write in the channel NAME, message | translated and typed in Telegram; you press Enter |
+| translate the video | reads the translation of the video whose link you copied |
+| translate in real time | plays the copied link or file muted and reads the translation in step |
+| listen to the video | you play it, the translation follows a few seconds behind (Windows 10 2004 or newer) |
+| stop the video | stops |
+
+Sites other than Telegram need yt-dlp: the program asks before installing it.
+
 ## Direct commands
 
 `scripts\voice.ps1 status | start | stop | restart | lang <code> | gui | devices | say "text"`

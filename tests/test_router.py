@@ -160,4 +160,5 @@ assert minimized == [7]                                                        #
 router.shutil.which = lambda name: None
 assert router.no_chat("ciao") == "web" and web_sent == ["ciao"]
 assert router.addressed("per l'operatore apri notepad") == ("operatore", "apri notepad")
+import time
 print("OK")
