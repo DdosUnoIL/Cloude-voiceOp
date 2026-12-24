@@ -2,6 +2,17 @@
 
 What each version of Voice Operator improves. Newest first.
 
+## 1.7.0 — 2026-12-24
+- **One-file setup**: download `VoiceOperator-Setup.cmd`, double-click it. It gets the latest release and installs everything, Python included (even without `winget`).
+- **A small model on your PC sorts what you say** (Qwen3-VL-2B with llama.cpp, about 1.6 GB, NVIDIA GPU): computer commands run directly, light questions are answered locally, factual questions go to the web AI, work goes to Claude Code. The menu shows which model is used.
+- **Computer commands**: open programs, sites and documents, switch window, scroll, new page, "open Gemini and ask …".
+- **Dictation** into any program and **click a button by its name**. Deleting, paying, uninstalling and granting permissions stay on the keyboard.
+- **Pictures, locally**: "look at the screen" and "describe the last photo".
+- The window shows where dictation would go; first-run help starts from the web AI, not from Claude Code.
+- Spoken confirmation of where your sentence went.
+- Your wake name stops the voice more reliably, wherever it falls in the sentence.
+- Fixed: the program no longer interrupts itself when it says its own name; a slow browser answer is no longer cut after its first word.
+
 ## 1.6.0 — 2026-12-24
 - **Web chats (beta)**: talk to Gemini, ChatGPT or Claude in **Firefox, Chrome or Edge** and hear the answer. No Claude Code needed for this part.
 - **Automatic connection**: speak while an AI page is in front and the program installs and switches on its browser add-on by itself. No AI involved.

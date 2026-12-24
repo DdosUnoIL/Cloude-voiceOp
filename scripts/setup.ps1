@@ -1,6 +1,6 @@
 ﻿# Installa Voice Operator per l'utente corrente: ambiente Python, pacchetti, modelli vocali, configurazione, icona.
 # Si puo' rilanciare: salta cio' che c'e' gia'. Uso: powershell -ExecutionPolicy Bypass -File setup.ps1 [-Lang it|en|es|fr|de|pt|ru|zh|ar|he] [-Cpu] [-NoShortcut]
-param([ValidateSet('', 'it', 'en', 'es', 'fr', 'de', 'pt', 'ru', 'zh', 'ar', 'he')][string]$Lang = '', [switch]$Cpu, [switch]$NoShortcut)
+param([ValidateSet('', 'it', 'en', 'es', 'fr', 'de', 'pt', 'ru', 'zh', 'ar', 'he')][string]$Lang = '', [switch]$Cpu, [switch]$NoShortcut, [switch]$NoRouter)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 $data = if ($env:VOICE_OPERATOR_HOME) { $env:VOICE_OPERATOR_HOME } else { Join-Path $env:LOCALAPPDATA 'VoiceOperator' }
@@ -64,7 +64,15 @@ Assert-Ok 'Scelta della lingua'
 & $py -c "import sys; sys.path.insert(0, sys.argv[1]); import voice_common as vc; from faster_whisper import download_model; download_model(vc.cfg()['whisper_model'])" (Join-Path $repo 'src')
 Assert-Ok 'Download di Whisper'
 
-# 6) icona sul desktop
+# 6) smistamento: modello locale e motore (circa 1,6 GB), solo con GPU; se non riesce, il resto funziona lo stesso
+if ($gpu -and -not $NoRouter) {
+    try {
+        & (Join-Path $PSScriptRoot 'router-setup.ps1')
+        if (-not $hadCfg) { & $py -c "import sys; sys.path.insert(0, sys.argv[1]); import voice_common as vc; vc.set_option('router', True)" (Join-Path $repo 'src') }
+    } catch { "Smistamento non installato (si riprova dal menu «Comandi al computer»): $_" }
+}
+
+# 7) icona sul desktop
 Set-Content -Path (Join-Path $data 'code.txt') -Value (Join-Path $repo 'src') -Encoding UTF8
 $launcher = @'
 import pathlib, runpy, sys

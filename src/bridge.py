@@ -15,6 +15,7 @@ import time
 
 import lang
 import voice_common as vc
+import router
 import web
 import typer
 
@@ -363,16 +364,24 @@ def send(rest, woke):
     global window_until
     if woke:                           # la finestra si prolunga SOLO con la parola di attivazione (o dopo che Claude parla): il rumore di fondo non la tiene aperta
         window_until = time.time() + C["conversation_window_s"]
-    typed = False
-    if web.wants():                    # stai guardando il browser e una scheda è accesa: va alla chat della pagina
+    done = router.handle(rest) if woke else None       # comando al computer: fatto qui, non va a nessuna IA
+    if done is not None:
+        log(f"COMANDO: {rest[:100]} -> {done or 'fatto'}")
+        LIVE.update(heard=rest, heard_ts=time.time(), outcome="sent")
+        vc.conv_append("user", rest)
+        if done:
+            vc.enqueue_speech(done, dedupe_s=0)
+        return
+    typed = to_web = False
+    if web.wants() and not router.for_claude(rest):   # stai guardando il browser e una scheda è accesa: va alla chat della pagina
         web.send(rest)
-        typed = True
+        typed = to_web = True
         log(f"AL BROWSER: {rest[:100]}")
-    elif web.needs_link():             # pagina di un'IA non ancora collegata: la collego e la frase la aspetta
+    elif web.needs_link() and not router.for_claude(rest):             # pagina di un'IA non ancora collegata: la collego e la frase la aspetta
         if web.link():
             vc.enqueue_speech(T["web_linking"], dedupe_s=0)
         web.send(rest)
-        typed = True
+        typed = to_web = True
         log(f"COLLEGO IL BROWSER: {rest[:100]}")
     if not typed and C.get("type_into_focus", True) and woke:       # solo con «Claude»: un messaggio digitato conta come TUO, il rumore di fondo no
         try:
@@ -393,6 +402,8 @@ def send(rest, woke):
         global ack_n
         ack_n += 1
         vc.enqueue_speech(C["ack_phrases"][ack_n % len(C["ack_phrases"])], dedupe_s=0)
+    elif C.get("router") and not speaking.is_set():        # con lo smistamento dico dove è andata
+        vc.enqueue_speech(T["r_ask" if to_web else "r_claude"], dedupe_s=0)
 
 
 def transcribe(pcm, strict=True):
@@ -461,7 +472,7 @@ def listen_loop():
                 # (o c'è «Claude» che non è mia), stai parlando tu -> mi fermo e quel che hai detto resta l'inizio del tuo messaggio.
                 roll.append(chunk)
                 roll_n += 1
-                if roll_n % roll_step == 0 and len(roll) >= roll_min and not interrupt.is_set():
+                if roll_n % roll_step == 0 and len(q) < roll_step and len(roll) >= roll_min and not interrupt.is_set():   # con arretrato non trascrivo: prima recupero, o lo stop arriva secondi dopo
                     pcm = b"".join(roll)
                     if np.sqrt(np.mean((np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0) ** 2)) > float(C.get("spk_min_rms", 0.01)):
                         try:
@@ -470,10 +481,17 @@ def listen_loop():
                             log(f"ERRORE trascrizione durante la mia voce: {e!r}"); heard = ""
                         # Con le casse il riconoscimento storpia la mia voce rientrata dal microfono: il confronto col testo che dico non basta.
                         # Mi fermo quindi solo se sento «Claude» (e non è un mio stesso eco).
-                        strange = bool(heard) and strip_wake(heard)[1] and not phantom(heard) and not echo_like(heard)
+                        # Il nome ferma la mia voce ovunque stia nella finestra (prima ci sono le mie parole); ma se la frase che sto
+                        # dicendo lo contiene («Voice Operator»), è il mio eco e non conta.
+                        said = bool(heard) and lang.says(heard, C["wake_words"]) and not phantom(heard) and not (
+                            recent_spoken and lang.says(" ".join(recent_spoken[-1][1]), C["wake_words"]))
                         if heard:
-                            log(f"(mentre parlo) sento: {heard[:80]!r} wake={strip_wake(heard)[1]} phantom={phantom(heard)} eco={echo_like(heard)}")
-                        if strange:
+                            log(f"(mentre parlo) sento: {heard[:80]!r} nome={said}")
+                        if said and vc.HOLD.exists():      # «Rifletto»: mi zittisco e basta, il resto lo detti tu
+                            interrupt.set(); stop_playback()
+                            log(f"STOP a voce: «{heard[:60]}»")
+                            roll.clear()
+                        elif said:
                             interrupt.set(); stop_playback()
                             log(f"PRESA DI PAROLA (casse): sento «{heard[:60]}»: interrompo")
                             in_speech, silence, speech_chunks, buf, barge = True, 0, len(roll), list(roll), 0
@@ -556,6 +574,8 @@ if __name__ == "__main__":
     threading.Thread(target=speaker_loop, daemon=True).start()
     try:
         web.serve()                    # estensione del browser (web/extension)
+        if vc.cfg()["router"]:
+            router.start()             # carica subito il modello piccolo, se installato
     except OSError as e:
         log(f"Ponte web non avviato: {e!r}")
     if T["kokoro_voices"] and (vc.HOME / "models" / "kokoro-v1.0.onnx").exists():   # precarico Kokoro in sottofondo: il cambio voce da menu è subito pronto

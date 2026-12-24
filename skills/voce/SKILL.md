@@ -45,6 +45,9 @@ La frase arriva alla chat **attiva**: quella in primo piano in VS Code, altrimen
 - **Azioni distruttive o verso l'esterno** (cancellare, sovrascrivere, commit/push, invio messaggi, modifiche a più file): di' a voce COSA faresti e SU COSA, e aspetta un "confermo" esplicito in una frase successiva.
 - Mai pronunciare chiavi, token, password o dati personali: di' "c'è un dato sensibile, guarda la chat".
 
+## Smistamento locale
+Con «Comandi al computer» acceso, comandi al PC, chiacchiere e domande generali non ti arrivano: li gestisce il programma (`src/router.py`). A te arriva il lavoro sul progetto.
+
 ## Comandi
 
 - "stop voce" → `🔊 Voce spenta.`, ferma il Monitor (TaskStop), `VOICE stop`.

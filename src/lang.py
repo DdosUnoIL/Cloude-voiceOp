@@ -33,6 +33,12 @@ def _number(n, code):
     return str(n)
 
 
+def says(text, words):
+    """True se una parola del testo comincia come una di queste, a meno dell'ultima lettera («operator» vale «operatore»)."""
+    low = " " + " ".join(re.findall(r"\w+", text.lower()))
+    return any(f" {w.lower()[:max(4, len(w) - 1)]}" in low for w in words)
+
+
 def renamed(v, name):
     """Il nome scelto al posto di «Claude», anche scritto in arabo, ebraico, russo o cinese; «Claude Code» resta, è il programma."""
     if isinstance(v, list):

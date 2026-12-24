@@ -76,6 +76,11 @@ Un solo processo (`bridge.py`) gestisce ingresso e uscita audio, così sa quando
 
 Ponte web: il server ascolta solo su 127.0.0.1:8765, richiede l'intestazione `X-Voice-Operator` e l'Host locale e non manda intestazioni CORS: una pagina web non può leggere le tue frasi né far parlare il programma. L'estensione agisce solo sulla scheda collegata. Chrome ed Edge richiedono la Modalità sviluppatore.
 
+## Smistamento locale (1.7)
+- `src/router.py`: prima le regole fisse (solo loro possono scrivere o cliccare); poi il modello locale sceglie da un elenco chiuso di azioni, oppure manda la frase a se stesso, all'IA sul web o a Claude Code. Nel dubbio: Claude Code.
+- Server llama.cpp su 127.0.0.1:8766 con chiave casuale a ogni avvio; modello e motore nella cartella `llm` del programma, versioni fissate e controllate con SHA-256 (`scripts/router-setup.ps1`).
+- Click per nome: `scripts/click.ps1` (UI Automation), con un elenco di parole rifiutate per comandi distruttivi, pagamenti e permessi.
+
 ## Verifica
 
 `src/selftest.py`: sintetizza tre frasi, le ritrascrive e stampa tempi ed errore per parola. Usa audio sintetico: prova la catena, non l'accuratezza sul parlato reale.

@@ -28,6 +28,7 @@ LIVE = RUN / "live.json"          # stato in tempo reale per la finestra Voice O
 # Le chiavi che dipendono dalla lingua (parole di attivazione, voce, frasi) stanno in lang.py.
 DEFAULT_CFG = {
     "wake_name": "Claude",          # parola di attivazione, si cambia dal menu della finestra
+    "router": False,                # comandi al computer (router.py): si accende dal menu della finestra
     "language": "it",               # "it" | "en": si cambia con `voice.ps1 lang <codice>` o dal menu della finestra
     # Dopo un'attivazione (o dopo che Claude ha finito di parlare) si può continuare senza ridirla.
     "conversation_window_s": 25,
@@ -107,9 +108,21 @@ def set_language(code):
     (HOME / "config.json").write_text(json.dumps(user, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def set_wake_name(name):
+def version():
+    """La versione dichiarata dal plugin (.claude-plugin/plugin.json)."""
+    try:
+        return json.loads((CODE.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    except (OSError, ValueError, KeyError):
+        return "?"
+
+
+def set_option(key, value):
     HOME.mkdir(parents=True, exist_ok=True)
-    (HOME / "config.json").write_text(json.dumps({**_user_cfg(), "wake_name": name}, ensure_ascii=False, indent=2), encoding="utf-8")
+    (HOME / "config.json").write_text(json.dumps({**_user_cfg(), key: value}, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def set_wake_name(name):
+    set_option("wake_name", name)
 
 
 def add_cuda_dlls():

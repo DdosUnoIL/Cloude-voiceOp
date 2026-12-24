@@ -20,3 +20,10 @@ assert env["echo_like"](heard) is True          # casse: il confronto resta
 env["out_name"] = "Cuffie (WH-1000XM3)"
 assert env["echo_like"](heard) is False, "con le cuffie la frase dell'utente viene persa"
 print("OK")
+
+import pathlib, sys  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
+import lang  # noqa: E402
+assert lang.says("uno due tre Operatore", ["operatore"]) and lang.says("Benvenuto in Voice Operator", ["operatore"])
+assert not lang.says("opera in corso", ["operatore"]) and lang.says("ciao Claude", ["claude"])
+print("OK nome")

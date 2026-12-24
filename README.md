@@ -25,6 +25,24 @@ Know this before using it:
 - Automatic installation works with browsers in **Italian or English**. A page is recognised from its title.
 - Tested on Windows with Firefox Developer Edition, Chrome 159 and Edge 159, on Gemini and ChatGPT.
 
+## Computer commands and the local model (new in 1.7)
+
+A small model on your PC (Qwen3-VL-2B, run by llama.cpp; about 1.6 GB, NVIDIA GPU) sorts what you say. Turn it on or off from the ☰ menu (**Computer commands**). Say your wake name first.
+
+| You say | What happens |
+|---|---|
+| "open notepad", "go to youtube", "switch to firefox", "scroll down", "new page" | done on the PC |
+| "open the file invoice" | newest matching document or picture in Desktop, Documents, Downloads (never programs or scripts) |
+| "type …" (also "write …" outside AI chats), "press enter", "new line" | dictation into the program in front |
+| "click Save" | clicks the button with that name |
+| "open Gemini and ask …" | opens the page, connects it and asks |
+| "look at the screen", "describe the last photo" | the local model looks; the picture stays on your PC |
+| small talk and light advice | answered by the local model |
+| factual questions (weather, time, news…) | **sent to the web AI** (Gemini, or the AI tab already connected): the text goes to that service |
+| anything about your project or code, and any doubt | Claude Code |
+
+Deleting, paying, uninstalling, granting permissions, Enter in terminals, dialogs and VS Code are never done by voice. The fixed command phrases are Italian and English only. The model is small: its answers are simple.
+
 ## Languages
 
 | Code | Language | Voices | | Code | Language | Voices |
@@ -53,6 +71,8 @@ Python and Git do not need to be there beforehand: the installer gets them.
 ## Installation
 
 ### 1. One click
+
+**Easiest:** download **[VoiceOperator-Setup.cmd](https://github.com/DdosUnoIL/Cloude-voiceOp/releases/latest/download/VoiceOperator-Setup.cmd)** and double-click it: it downloads the latest version and installs everything, Python included. Or, by hand:
 
 [Download the latest release](https://github.com/DdosUnoIL/Cloude-voiceOp/releases/latest) (Source code, zip), extract it to a folder you will keep, and double-click **`Install.cmd`**. If Windows warns about a downloaded file, choose *More info → Run anyway*.
 

@@ -90,6 +90,27 @@ def _key(vk=0, scan=0, flags=0):
     return i
 
 
+def write(text, delay=0.0):
+    """Digita il testo nella finestra in primo piano, senza Invio. False se Windows ha rifiutato i tasti."""
+    ev = []
+    for ch in text:
+        for code in (ord(ch),) if ord(ch) < 0x10000 else (0xD800 + ((ord(ch) - 0x10000) >> 10), 0xDC00 + ((ord(ch) - 0x10000) & 0x3FF)):
+            ev.append(_key(0, code, KEYEVENTF_UNICODE))
+            ev.append(_key(0, code, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP))
+    if not delay:
+        return _send(ev) == len(ev)
+    for i in range(0, len(ev), 2):          # un carattere alla volta: il Blocco note di Windows 11 perde quelli mandati in blocco
+        if _send(ev[i:i + 2]) != 2:
+            return False
+        time.sleep(delay)
+    return True
+
+
+def press(*vks):
+    """Preme insieme i tasti virtuali e li rilascia."""
+    _send([_key(v) for v in vks] + [_key(v, 0, KEYEVENTF_KEYUP) for v in reversed(vks)])
+
+
 def type_into_focus(text):
     """(True, nome_scheda) se ha digitato e premuto Invio; (False, motivo) altrimenti."""
     tab = focused_chat_tab()
@@ -98,12 +119,7 @@ def type_into_focus(text):
     text = " ".join(str(text).split())[:600]
     if not text:
         return False, "testo vuoto"
-    ev = []
-    for ch in text:
-        for code in (ord(ch),) if ord(ch) < 0x10000 else (0xD800 + ((ord(ch) - 0x10000) >> 10), 0xDC00 + ((ord(ch) - 0x10000) & 0x3FF)):
-            ev.append(_key(0, code, KEYEVENTF_UNICODE))
-            ev.append(_key(0, code, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP))
-    if _send(ev) != len(ev):
+    if not write(text):
         return False, "SendInput ha rifiutato i tasti"
     time.sleep(0.15)
     if focused_chat_tab() != tab:           # il focus è cambiato mentre scrivevo: non premo Invio

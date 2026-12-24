@@ -76,6 +76,11 @@ A single process (`bridge.py`) handles audio input and output, so it knows when 
 
 Web bridge: the server listens on 127.0.0.1:8765 only, requires the `X-Voice-Operator` header and the local Host, and sends no CORS headers, so web pages can neither read your sentences nor make the program speak. The add-on acts only on the connected tab. Chrome and Edge need Developer mode on.
 
+## Local router (1.7)
+- `src/router.py`: fixed rules first (only they can type or click); otherwise the local model picks from a closed list of actions, or routes the sentence to itself, the web AI or Claude Code. In doubt: Claude Code.
+- llama.cpp server on 127.0.0.1:8766 with a random key per start; model and engine in the program's own `llm` folder, pinned and checked by SHA-256 (`scripts/router-setup.ps1`).
+- Clicking by name: `scripts/click.ps1` (UI Automation), with a refused-words list for destructive, payment and permission controls.
+
 ## Verification
 
 `src/selftest.py` synthesizes three sentences, transcribes them back and prints timings and word error rate. It uses synthetic audio: it tests the pipeline, not accuracy on real speech.

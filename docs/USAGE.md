@@ -34,6 +34,24 @@ Open it from the desktop icon or ask "apri la finestra della voce". It shows the
 
 With an AI page (Gemini, ChatGPT, Claude) in front in Firefox, Chrome or Edge, say the wake name and your sentence. If the add-on is missing or off, the program installs and switches it on, then sends the sentence. `Alt+Shift+O` turns it on or off in the current tab. By hand: `scripts\connect.ps1 -Browser chrome -Url https://gemini.google.com`.
 
+## Computer commands and the local model (new in 1.7)
+
+A small model on your PC (Qwen3-VL-2B, run by llama.cpp; about 1.6 GB, NVIDIA GPU) sorts what you say. Turn it on or off from the ☰ menu (**Computer commands**). Say your wake name first.
+
+| You say | What happens |
+|---|---|
+| "open notepad", "go to youtube", "switch to firefox", "scroll down", "new page" | done on the PC |
+| "open the file invoice" | newest matching document or picture in Desktop, Documents, Downloads (never programs or scripts) |
+| "type …" (also "write …" outside AI chats), "press enter", "new line" | dictation into the program in front |
+| "click Save" | clicks the button with that name |
+| "open Gemini and ask …" | opens the page, connects it and asks |
+| "look at the screen", "describe the last photo" | the local model looks; the picture stays on your PC |
+| small talk and light advice | answered by the local model |
+| factual questions (weather, time, news…) | **sent to the web AI** (Gemini, or the AI tab already connected): the text goes to that service |
+| anything about your project or code, and any doubt | Claude Code |
+
+Deleting, paying, uninstalling, granting permissions, Enter in terminals, dialogs and VS Code are never done by voice. The fixed command phrases are Italian and English only. The model is small: its answers are simple.
+
 ## Direct commands
 
 `scripts\voice.ps1 status | start | stop | restart | lang <code> | gui | devices | say "text"`

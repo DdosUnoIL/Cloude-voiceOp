@@ -27,14 +27,30 @@ function Install-Tool($id, $command) {
 
 Write-Log "---- Voice Operator install: $([Environment]::OSVersion.VersionString), PowerShell $($PSVersionTable.PSVersion) ----"
 
+# uv fetches Python by itself. Without winget, take uv from its own release: fixed version, checked by SHA-256.
+function Install-Uv {
+    if (Install-Tool 'astral-sh.uv' 'uv') { return $true }
+    if ($Check) { return $false }
+    try {
+        $bin = Join-Path $data 'bin'
+        $zip = Join-Path $data 'uv.zip'
+        Write-Log 'Downloading uv 0.14.0' | Out-Host
+        curl.exe -fsSL --retry 3 -o $zip 'https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip'
+        if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f') { throw 'uv: checksum mismatch' }
+        Expand-Archive $zip $bin -Force
+        $env:Path = "$bin;$env:Path"
+    } catch { Write-Log "uv download failed: $_" | Out-Host }
+    Test-Tool 'uv'
+}
+
 # before installing
 if ([Environment]::OSVersion.Version.Major -lt 10) { Add-Problem (T 'Serve Windows 10 o 11.' 'Windows 10 or 11 is required.') }
 $free = [math]::Round((Get-PSDrive (Split-Path $data -Qualifier).TrimEnd(':')).Free / 1GB, 1)
 Write-Log "Free space: $free GB"
-if ($free -lt 5 -and -not (Test-Path $py)) { Add-Problem (T "Spazio libero: $free GB. Ne servono almeno 5." "Free space: $free GB. At least 5 are needed.") }
+if ($free -lt 7 -and -not (Test-Path $py)) { Add-Problem (T "Spazio libero: $free GB. Ne servono almeno 7." "Free space: $free GB. At least 7 are needed.") }
 if (-not (Test-Path $py)) {
     $python311 = (Test-Tool py) -and ((py -3.11 -c 'print(1)' 2>$null) -eq '1')
-    if (-not $python311 -and -not (Install-Tool 'astral-sh.uv' 'uv')) {
+    if (-not $python311 -and -not (Install-Uv)) {
         Add-Problem (T 'Manca Python 3.11 e non riesco a installarlo da solo. Scaricalo da https://www.python.org/downloads/ e rilancia Install.cmd.' `
                        'Python 3.11 is missing and could not be installed. Get it from https://www.python.org/downloads/ and run Install.cmd again.')
     }

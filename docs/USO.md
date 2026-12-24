@@ -32,6 +32,24 @@ Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra
 
 Con la pagina di un'IA (Gemini, ChatGPT, Claude) davanti in Firefox, Chrome o Edge, di' il nome di attivazione e la frase. Se l'estensione manca o è spenta, il programma la installa, la accende e poi invia la frase. `Alt+Shift+O` la accende o spegne nella scheda corrente. A mano: `scripts\connect.ps1 -Browser chrome -Url https://gemini.google.com`.
 
+## Comandi al computer e modello locale (dalla 1.7)
+
+Un piccolo modello sul tuo PC (Qwen3-VL-2B, eseguito da llama.cpp; circa 1,6 GB, GPU NVIDIA) smista quello che dici. Si accende e spegne dal menu ☰ (**Comandi al computer**). Di' prima il nome di attivazione.
+
+| Cosa dici | Cosa succede |
+|---|---|
+| «apri il blocco note», «vai su youtube», «passa a firefox», «scorri in basso», «nuova pagina» | lo fa sul PC |
+| «apri il file fattura» | il documento o l'immagine più recente in Desktop, Documenti, Download (mai programmi o script) |
+| «detta …» (anche «scrivi …» fuori dalle chat IA), «premi invio», «a capo» | detta nel programma davanti |
+| «clicca Salva» | clicca il pulsante con quel nome |
+| «apri Gemini e chiedi …» | apre la pagina, la collega e fa la domanda |
+| «guarda lo schermo», «descrivi l'ultima foto» | guarda il modello locale; l'immagine resta sul PC |
+| chiacchiere e consigli leggeri | risponde il modello locale |
+| domande sui fatti (meteo, ore, notizie…) | **vanno all'IA sul web** (Gemini, o la scheda già collegata): il testo arriva a quel servizio |
+| tutto ciò che riguarda progetto o codice, e ogni dubbio | Claude Code |
+
+Cancellare, pagare, disinstallare, concedere permessi, Invio in terminali, finestre di dialogo e VS Code non si fanno a voce. Le frasi fisse dei comandi sono solo in italiano e inglese. Il modello è piccolo: le sue risposte sono semplici.
+
 ## Comandi diretti
 
 `scripts\voice.ps1 status | start | stop | restart | lang <codice> | gui | devices | say "testo"`

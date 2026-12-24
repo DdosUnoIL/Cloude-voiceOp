@@ -78,8 +78,8 @@ def link():
     return True
 
 
-def send(text):
-    _queues[front() or "firefox"].put(text)
+def send(text, browser=None):
+    _queues[browser or front() or "firefox"].put(text)
 
 
 def serve(port=PORT):

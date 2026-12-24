@@ -16,6 +16,8 @@ import tkinter as tk
 from tkinter import font as tkfont
 
 import orb
+import router
+import typer
 import voice_common as vc
 import web
 from lang import LANGS, renamed
@@ -242,7 +244,7 @@ class App:
         self.speed = 0.25
         self.n = 0
         self.lang_proc = None
-        self.help = None
+        self.help, self.helped = None, False
         self.root.after(8000, self.check_chats)   # il tempo perché le chat già aperte si facciano sentire
         self.tick()
 
@@ -272,6 +274,11 @@ class App:
         m.add_cascade(label=t["name"], menu=langs)
         self.lang_index = m.index("end")
         m.add_command(label=t["wake_label"] + "…", command=self.wake_window)
+        self.router_var = tk.BooleanVar(value=vc.cfg()["router"])
+        m.add_checkbutton(label=t["r_menu"], variable=self.router_var, command=self.pick_router)
+        for key, model in (("r_model", router.model_name()), ("r_stt", "Whisper " + vc.cfg()["whisper_model"])):   # solo da leggere
+            m.add_command(label=t[key].format(model), state="disabled")
+        m.add_command(label=f"Voice Operator {vc.version()}", state="disabled")
         self.narr = tk.BooleanVar(value=self.read_narr())
         m.add_checkbutton(label=t["narrate"], variable=self.narr, command=self.save_narr)
         m.add_separator()
@@ -280,6 +287,14 @@ class App:
         self.power_index = m.index("end")
         self.speed_win = None
         dark_title(self.root)
+
+    def pick_router(self):
+        """Comandi al computer: al primo uso scarica modello e motore (circa 1,6 GB), in una finestra che mostra l'avanzamento."""
+        on = self.router_var.get()
+        vc.set_option("router", on)
+        if on and not router.available():
+            script = vc.CODE.parent / "scripts" / "router-setup.ps1"
+            subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], creationflags=0x10)
 
     def wake_window(self):
         """La parola con cui inizi le frasi: una sola, si salva con Invio e vale subito."""
@@ -346,6 +361,9 @@ class App:
         """All'avvio e a ogni tuo messaggio: se nessuna chat ascolta, spiego come collegarne una."""
         if self.linked_chat() or (self.help and self.help.winfo_exists()):
             return
+        if self.helped and not typer.PROJECTS.is_dir():          # senza Claude Code basta una volta: i comandi al computer non hanno chat
+            return
+        self.helped = True
         t = self.t
         self.help = w = tk.Toplevel(self.root, bg=CARD)
         w.title("Voice Operator")
@@ -355,11 +373,15 @@ class App:
         def line(text, size=10, weight="normal", colour=TXT, gap=2):
             tk.Label(w, text=text, font=(FONT, size, weight), fg=colour, bg=CARD, wraplength=360, justify="left").pack(padx=20, pady=(gap, 2), anchor="w")
         line(t["help_title"], 12, "bold", gap=18)
-        line(t["help_first"], 9, "bold", "#c58bff", gap=10)
-        for n, step in enumerate(t["help_steps"], 1):
-            line(f"{n}.  {step}")
-        line(t["help_before"], 9, "bold", "#c58bff", gap=12)
-        line(t["help_again"])
+        def section(head, body):
+            line(head, 9, "bold", "#c58bff", gap=12)
+            line(body)
+
+        section(t["help_web_title"], t["help_web"])              # il primo passo non richiede Claude Code
+        section(t["help_pc_title"], t["help_pc"])
+        if typer.PROJECTS.is_dir():                              # Claude Code solo a chi ce l'ha
+            section(t["help_first"], "\n".join(f"{n}.  {step}" for n, step in enumerate(t["help_steps"], 1)))
+            section(t["help_before"], t["help_again"])
         ok = tk.Label(w, text="OK", font=(FONT, 10, "bold"), fg="#3dff9a", bg="#16382a", padx=22, pady=4, cursor="hand2")
         ok.pack(pady=(14, 16))
         ok.bind("<Button-1>", lambda e: w.destroy())
@@ -587,6 +609,11 @@ class App:
         """Nome della chat che riceve i messaggi vocali (stessa scelta di watch_inbox: vc.active_session)."""
         if web.wants():                 # guardi il browser: la frase va alla pagina accesa
             self.show_chat(f"Web {web.site()}".strip(), self.color)
+            self._chat_sid = None
+            return
+        app = router.dictation_target() if vc.cfg()["router"] else None
+        if app:                         # davanti c'è un programma: «detta» e «scrivi» finiscono lì
+            self.show_chat(self.t["r_target"].format(app), self.color)
             self._chat_sid = None
             return
         sid = vc.active_session()

@@ -109,7 +109,8 @@
       if (size !== observer.size) {
         observer.size = size;
         clearTimeout(quiet);
-        quiet = setTimeout(finish, watching.quiet);
+        // a few characters ("Ecco") followed by a pause are the start of an answer, not the answer
+        quiet = setTimeout(finish, size < 40 ? watching.quiet * 3 : watching.quiet);
       }
     });
     const limit = setTimeout(() => finish(true), LIMIT_MS);
