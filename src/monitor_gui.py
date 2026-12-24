@@ -17,7 +17,8 @@ from tkinter import font as tkfont
 
 import orb
 import voice_common as vc
-from lang import LANGS
+import web
+from lang import LANGS, renamed
 
 PS1 = vc.CODE.parent / "scripts" / "voice.ps1"
 GUI_PID = vc.RUN / "gui.pid"
@@ -150,7 +151,9 @@ class App:
         self.oval = self.dot.create_oval(8, 8, 16, 16, fill=self.COLORS["off"], outline="")
         small = dict(bg=BG, anchor="w", bd=0, pady=0)
         tk.Label(head, text="V O I C E   O P E R A T O R", font=(FONT, 7, "bold"), fg=MUTED, **small).grid(row=0, column=1, sticky="we")
-        t = self.t = vc.tr()
+        name = vc.cfg()["wake_name"]        # nei suggerimenti compare il nome scelto al posto di «Claude»
+        self.name = name
+        t = self.t = {k: renamed(v, name) for k, v in vc.tr().items()}
         self.state = tk.Label(head, text=t["off"].upper(), font=(FONT, 13, "bold"), fg=TXT, **small)
         self.state.grid(row=1, column=1, sticky="we")
         self.win = tk.Label(head, text="", font=(FONT, 8), fg=MUTED, **small)
@@ -268,6 +271,7 @@ class App:
             langs.add_radiobutton(label=x["name"], value=code, variable=self.lang_var, command=self.pick_language)
         m.add_cascade(label=t["name"], menu=langs)
         self.lang_index = m.index("end")
+        m.add_command(label=t["wake_label"] + "…", command=self.wake_window)
         self.narr = tk.BooleanVar(value=self.read_narr())
         m.add_checkbutton(label=t["narrate"], variable=self.narr, command=self.save_narr)
         m.add_separator()
@@ -276,6 +280,28 @@ class App:
         self.power_index = m.index("end")
         self.speed_win = None
         dark_title(self.root)
+
+    def wake_window(self):
+        """La parola con cui inizi le frasi: una sola, si salva con Invio e vale subito."""
+        w = tk.Toplevel(self.root, bg=CARD)
+        w.title(self.t["wake_label"])
+        w.resizable(False, False)
+        dark_title(w)
+        w.attributes("-topmost", True)
+        w.geometry(f"+{self.root.winfo_rootx() + 40}+{self.root.winfo_rooty() + 80}")
+        e = tk.Entry(w, font=(FONT, 13), width=18, justify="center", fg=TXT, bg=CARD2, insertbackground=TXT, bd=0)
+        e.insert(0, vc.cfg()["wake_name"])
+        e.select_range(0, "end")
+        e.pack(padx=16, pady=16, ipady=6)
+        e.focus_force()
+
+        def save(_):
+            if e.get().split():
+                vc.set_wake_name(e.get().split()[0])
+                self.rebuild()
+
+        e.bind("<Return>", save)
+        e.bind("<Escape>", lambda _: w.destroy())
 
     def speed_window(self):
         """Il cursore della velocità, in una finestrella (in un menu non ci sta)."""
@@ -314,7 +340,7 @@ class App:
 
     def linked_chat(self):
         """C'è almeno una chat che sta ascoltando?"""
-        return any(vc.watcher_alive(s) for s in vc.sessions_load())
+        return web.connected() or any(vc.watcher_alive(s) for s in vc.sessions_load())
 
     def check_chats(self):
         """All'avvio e a ogni tuo messaggio: se nessuna chat ascolta, spiego come collegarne una."""
@@ -480,7 +506,7 @@ class App:
 
     def add_entry(self, e):
         kind = e.get("kind", "note")
-        labels = {"user": self.t["you"], "claude": "Claude", "discarded": self.t["discarded"], "note": ""}
+        labels = {"user": self.t["you"], "claude": self.name, "discarded": self.t["discarded"], "note": ""}
         if kind not in labels:
             kind = "note"
         ts = time.strftime("%H:%M", time.localtime(e.get("ts", 0)))
@@ -559,6 +585,10 @@ class App:
 
     def update_chat(self):
         """Nome della chat che riceve i messaggi vocali (stessa scelta di watch_inbox: vc.active_session)."""
+        if web.wants():                 # guardi il browser: la frase va alla pagina accesa
+            self.show_chat(f"Web {web.site()}".strip(), self.color)
+            self._chat_sid = None
+            return
         sid = vc.active_session()
         reg = vc.sessions_load()
         if not sid or sid not in reg:
@@ -646,7 +676,8 @@ class App:
         self.show_hold()
         if self.help and self.help.winfo_exists() and self.linked_chat():   # collegata: le istruzioni non servono più
             self.help.destroy()
-        if pid and vc.HOLD.exists() and (d or {}).get("state") != "speaking":
+        d = d or {}                             # il file può essere illeggibile mentre il ponte lo riscrive
+        if pid and vc.HOLD.exists() and d.get("state") != "speaking":
             self.win.config(text=t["hold_hint"])
             if d.get("held"):                   # ciò che ho raccolto finora, sotto la sfera
                 self.last_text = f"{t['you']}: {d.get('heard', '')}"
@@ -668,12 +699,12 @@ class App:
     def tick(self):
         if self.lang_proc and self.lang_proc.poll() is not None:
             return self.rebuild()           # la nuova App ha il suo ciclo: questo si ferma qui
+        self.root.after(50, self.tick)      # prenotato subito: un errore qui sotto non ferma l'animazione
         self.n += 1
         if self.n % 3 == 1:
             self.refresh()
             self.poll_history()
         self.draw()
-        self.root.after(50, self.tick)
 
 
 def main():

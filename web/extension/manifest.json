@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Voice Operator (web)",
+  "version": "0.2",
+  "description": "Speak to the AI chat in this tab and hear its answer. Works with the Voice Operator program on this PC.",
+  "browser_specific_settings": { "gecko": { "id": "voice-operator-web@ddosunoil" } },
+  "permissions": ["activeTab", "scripting", "tabs"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "action": { "default_title": "Voice Operator: ON/OFF in this tab (Alt+Shift+O)", "default_area": "navbar" },
+  "commands": { "_execute_action": { "suggested_key": { "default": "Alt+Shift+O" } } },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}

@@ -1,6 +1,6 @@
 [English](SPECIFICATIONS.md) · **Italiano**
 
-# Specifiche — Voice Operator 1.2.0
+# Specifiche — Voice Operator 1.6.0
 
 ## Scopo
 
@@ -19,6 +19,9 @@ Conversare a voce con Claude Code, in qualsiasi progetto, senza inviare audio fu
 | F7 | Gestire più chat: parla e riceve solo quella agganciata e attiva |
 | F8 | Finestra di stato con cronologia e scelta della voce |
 | F9 | Installazione come plugin valido per tutti i progetti |
+| F10 | Installazione a un clic che procura i prerequisiti, mostra in una finestra ciò che manca e lo registra |
+
+**Chat sul web (1.6.0, beta).** Con la pagina di un'IA davanti in Firefox, Chrome o Edge, la frase viene scritta nella pagina e il testo nuovo letto a voce. L'estensione mancante la installa `scripts/connect.ps1` con UI Automation, senza IA. Componenti: `src/web.py` (server locale, una coda per browser), `web/extension` (Manifest V3).
 
 ## Requisiti non funzionali
 
@@ -45,6 +48,8 @@ Un solo processo (`bridge.py`) gestisce ingresso e uscita audio, così sa quando
 | `hooks/hooks.json` | registrazione dei tre hook |
 | `skills/voce/SKILL.md` | istruzioni per Claude |
 | `scripts/setup.ps1` | installazione per l'utente |
+| `Install.cmd`, `scripts/install.ps1` | installatore a un clic: prerequisiti, controlli, finestra, `install.log` |
+| `scripts/connect.ps1`, `src/web.py`, `web/extension` | chat sul web |
 | `scripts/voice.ps1` | avvio, arresto, stato |
 | `src/bridge.py` | ponte audio |
 | `src/lang.py`, `src/locales/*.json` | lingue: un file per ciascuna |
@@ -68,6 +73,8 @@ Un solo processo (`bridge.py`) gestisce ingresso e uscita audio, così sa quando
 - Chiunque possa farsi sentire dal microfono può inviare un comando con la parola di attivazione: spegnere la voce in ambienti condivisi.
 - `typer.py` invia tasti solo se la finestra in primo piano è VS Code su una chat nota.
 - La cronologia in `run` è in chiaro.
+
+Ponte web: il server ascolta solo su 127.0.0.1:8765, richiede l'intestazione `X-Voice-Operator` e l'Host locale e non manda intestazioni CORS: una pagina web non può leggere le tue frasi né far parlare il programma. L'estensione agisce solo sulla scheda collegata. Chrome ed Edge richiedono la Modalità sviluppatore.
 
 ## Verifica
 

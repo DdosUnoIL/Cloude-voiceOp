@@ -1,6 +1,7 @@
 {
   "name": "Português",
   "cfg": {
+    "wake_name": "Operador",
     "wake_words": [
       "claude",
       "claud",
@@ -77,7 +78,7 @@
   "active_chat": "CHAT ATIVO",
   "no_chat": "nenhum chat ligado",
   "voice": "VOZ",
-  "try": "Testar",
+  "try": "Ouvir a voz",
   "clear": "Limpar",
   "on_btn": "Ligar",
   "off_btn": "Desligar",
@@ -91,6 +92,8 @@
     "Quantos erros restam depois de remover os duplicados do relatório?",
     "Faz um resumo do estado dos testes e diz o que devo verificar."
   ],
+  "web_linking": "Estou a ligar a página. Não toque no teclado nem no rato por uns segundos.",
+  "wake_label": "Nome de ativação",
   "history": "Histórico",
   "settings": "Definições",
   "hold": "A pensar",

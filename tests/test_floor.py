@@ -7,7 +7,7 @@ import time
 
 path = pathlib.Path(__file__).resolve().parents[1] / "src" / "bridge.py"
 fns = [n for n in ast.parse(path.read_text(encoding="utf-8")).body if isinstance(n, ast.FunctionDef) and n.name in ("user_has_floor", "wait_for_user")]
-env = {"LIVE": {}, "time": time, "stop_flag": threading.Event()}
+env = {"LIVE": {}, "time": time, "stop_flag": threading.Event(), "held": []}
 exec(compile(ast.Module(fns, []), str(path), "exec"), env)
 
 floor = env["user_has_floor"]
@@ -27,4 +27,14 @@ env["LIVE"].update(in_speech=True)
 t0 = time.time()
 env["wait_for_user"](0.3)                   # limite: non resta muta per sempre
 assert time.time() - t0 < 1.0
+env["LIVE"].clear()
+env["LIVE"]["voice_ts"] = time.time()       # pausa breve tra due frasi: ancora tua
+assert floor() is True
+env["LIVE"]["voice_ts"] = time.time() - 4
+assert floor() is False
+env["held"].append("frase in attesa")       # «Rifletto»: aspetta «Invia» anche oltre il limite
+threading.Timer(0.5, env["held"].clear).start()
+t0 = time.time()
+env["wait_for_user"](0.1)
+assert time.time() - t0 >= 0.45
 print("OK")

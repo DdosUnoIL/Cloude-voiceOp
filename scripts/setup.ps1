@@ -82,4 +82,4 @@ if (-not $NoShortcut) {
     $lnk.Save()
 }
 
-"Done. In Claude Code type: attiva la voce / turn voice on. Change language: voice.ps1 lang <it|en|es|fr|de|pt|ru|zh|ar|he>"
+"Done. Open the Voice Operator icon, or in Claude Code type: attiva la voce / turn voice on. Change language: voice.ps1 lang <it|en|es|fr|de|pt|ru|zh|ar|he>"

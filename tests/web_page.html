@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8">
+<nav>Vecchie chat</nav>
+<main id="log"><div><p>Messaggio vecchio da non rileggere.</p></div></main>
+<footer><textarea id="box" rows="2"></textarea><button aria-label="Send message" id="go">&gt;</button></footer>
+<pre id="result">PENDING</pre>
+<script>
+let listener;
+window.__voiceOperatorQuiet = 300;
+window.browser = {runtime: {
+  onMessage: {addListener: f => listener = f},
+  sendMessage: async m => { document.getElementById("result").textContent = "REPLY=" + m.reply + "|TYPED=" + window.typed; }
+}};
+// a fake chat: ignores Enter (so the button must be used), echoes the prompt, then streams the answer
+document.getElementById("go").onclick = () => {
+  const box = document.getElementById("box"), log = document.getElementById("log");
+  window.typed = box.value;
+  log.insertAdjacentHTML("beforeend", "<div><p></p></div>");
+  log.lastChild.firstChild.textContent = box.value; box.value = "";
+  const turn = document.createElement("div"); log.appendChild(turn);
+  turn.innerHTML = "<p></p><pre>print('codice da saltare')</pre><button>Copia</button><p></p>";
+  const words = "Roma è la capitale d'Italia.".split(" "); let i = 0;
+  const t = setInterval(() => {
+    turn.firstChild.append((i ? " " : "") + words[i]);
+    if (++i === words.length) { clearInterval(t); turn.lastChild.textContent = "Vuoi sapere altro?"; }
+  }, 60);
+  document.querySelector("nav").insertAdjacentHTML("beforeend", "<div>Capitale d'Italia</div>");
+};
+</script>
+<script src="../web/extension/content.js"></script>
+<script>listener({say: "qual è la capitale d'Italia"});</script>

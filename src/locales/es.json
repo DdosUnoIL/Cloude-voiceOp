@@ -1,6 +1,7 @@
 {
   "name": "Español",
   "cfg": {
+    "wake_name": "Operador",
     "wake_words": [
       "claude",
       "claud",
@@ -77,7 +78,7 @@
   "active_chat": "CHAT ACTIVO",
   "no_chat": "ningún chat vinculado",
   "voice": "VOZ",
-  "try": "Probar",
+  "try": "Escuchar la voz",
   "clear": "Limpiar",
   "on_btn": "Encender",
   "off_btn": "Apagar",
@@ -91,6 +92,8 @@
     "¿Cuántos errores quedan después de eliminar los duplicados del informe?",
     "Dame un resumen del estado de las pruebas y dime qué debo revisar."
   ],
+  "web_linking": "Conecto la página. No toques el teclado ni el ratón durante unos segundos.",
+  "wake_label": "Nombre de activación",
   "history": "Historial",
   "settings": "Ajustes",
   "hold": "Pensando",

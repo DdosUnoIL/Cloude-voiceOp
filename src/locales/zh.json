@@ -1,6 +1,7 @@
 {
   "name": "中文",
   "cfg": {
+    "wake_name": "操作员",
     "wake_words": [
       "claude",
       "claud",
@@ -78,7 +79,7 @@
   "active_chat": "当前对话",
   "no_chat": "没有已连接的对话",
   "voice": "语音",
-  "try": "试听",
+  "try": "试听声音",
   "clear": "清空",
   "on_btn": "开启",
   "off_btn": "关闭",
@@ -92,6 +93,8 @@
     "删除报告中的重复项以后还剩多少错误？",
     "请总结一下测试状态，告诉我应该检查什么。"
   ],
+  "web_linking": "正在连接页面。几秒钟内请不要碰键盘和鼠标。",
+  "wake_label": "唤醒词",
   "history": "历史记录",
   "settings": "设置",
   "hold": "思考中",

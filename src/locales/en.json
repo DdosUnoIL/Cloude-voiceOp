@@ -1,7 +1,9 @@
 {
   "name": "English",
   "cfg": {
+    "wake_name": "Operator",
     "wake_words": [
+      "operator",
       "claude",
       "claud",
       "clod",
@@ -90,7 +92,7 @@
   "active_chat": "ACTIVE CHAT",
   "no_chat": "no linked chat",
   "voice": "VOICE",
-  "try": "Test",
+  "try": "Hear the voice",
   "clear": "Clear",
   "on_btn": "Turn on",
   "off_btn": "Turn off",
@@ -109,6 +111,8 @@
     "en/en_US/ryan/medium/en_US-ryan-medium"
   ],
   "aliases": [],
+  "web_linking": "Connecting the page. Don't touch keyboard or mouse for a few seconds.",
+  "wake_label": "Wake name",
   "history": "History",
   "settings": "Settings",
   "hold": "Thinking",

@@ -1,6 +1,7 @@
 {
   "name": "Deutsch",
   "cfg": {
+    "wake_name": "Operator",
     "wake_words": [
       "claude",
       "claud",
@@ -77,7 +78,7 @@
   "active_chat": "AKTIVER CHAT",
   "no_chat": "kein Chat verbunden",
   "voice": "STIMME",
-  "try": "Testen",
+  "try": "Stimme anhören",
   "clear": "Leeren",
   "on_btn": "Einschalten",
   "off_btn": "Ausschalten",
@@ -91,6 +92,8 @@
     "Wie viele Fehler bleiben übrig, nachdem die Duplikate aus dem Bericht entfernt wurden?",
     "Gib mir eine Zusammenfassung des Teststands und sag mir, was ich prüfen soll."
   ],
+  "web_linking": "Ich verbinde die Seite. Bitte ein paar Sekunden Tastatur und Maus nicht berühren.",
+  "wake_label": "Aktivierungsname",
   "history": "Verlauf",
   "settings": "Einstellungen",
   "hold": "Nachdenken",

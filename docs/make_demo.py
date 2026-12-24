@@ -35,18 +35,29 @@ from kokoro_onnx import Kokoro  # noqa: E402
 
 SR, FPS, W, H = 24000, 15, 1280, 720
 USER, CLAUDE = "am_michael", "af_heart"
+SPOKEN = ("user", "hold")
 
-# (who, spoken text, text shown in the chat, caption)
+# (who, spoken text, text shown in the chat, caption); "scene" changes the left panel: (title, address or None, web site)
 SCRIPT = [
-    ("user", "Claude, the login test is failing. Can you find out why?", None,
-     "Say “Claude, …” and the sentence lands in your chat"),
-    ("work", 2.2, "● Reading tests/test_login.py\n● Reading src/auth.py",
-     "Claude Code works as usual"),
-    ("claude", "Found it. The token expiry used less than, instead of less or equal. I fixed it, and all twelve tests pass.",
-     None, "…and answers out loud"),
-    ("user", "Claude, commit the fix.", None, "No keyboard needed"),
-    ("work", 1.6, "● git commit -m \"fix: token expiry check\"", "Claude Code works as usual"),
-    ("claude", "Done. The fix is committed.", None, "Speech recognition and voices run on your PC"),
+    ("scene", ("Install — one double click", None, ""), None, "New: one-click installation"),
+    ("work", 2.6, "> Install.cmd\n● Python 3.11, packages, Whisper, voices\n● Microphone and audio output: found\n● Voice Operator is ready",
+     "It installs what is missing and tells you what it cannot do"),
+    ("scene", ("Claude Code — chat", None, ""), None, "Talk to Claude Code"),
+    ("user", "Operator, the login test is failing. Can you find out why?", None, "Say “Operator, …” and the sentence lands in your chat"),
+    ("work", 2.0, "● Reading tests/test_login.py\n● Reading src/auth.py", "Claude Code works as usual"),
+    ("claude", "Found it. The token expiry check was wrong. I fixed it, and all twelve tests pass.", None, "…and answers out loud"),
+    ("scene", ("Gemini — Firefox", "gemini.google.com", "Gemini"), None, "New: web chats, no Claude Code needed"),
+    ("user", "Operator, what is the capital of Italy?", None, "Put an AI page in front and just speak"),
+    ("work", 2.4, "● Connecting this page (no AI involved)\n● Add-on installed and switched on", "The first time, it connects the browser by itself"),
+    ("claude", "The capital of Italy is Rome.", None, "The page's answer is read aloud"),
+    ("scene", ("ChatGPT — Chrome and Edge", "chatgpt.com", "ChatGPT"), None, "Firefox, Chrome and Edge"),
+    ("hold", "Operator, give me an idea for dinner.", None, "Thinking ON: take your time, pauses send nothing"),
+    ("hold", "Something with tomatoes, and quick.", None, "Press Send when you are done"),
+    ("send", 1.4, None, "Press Send when you are done"),
+    ("claude", "Try spaghetti with cherry tomatoes and basil. Fifteen minutes.", None, "It never talks over you"),
+    ("scene", ("Yours", None, ""), None, "Your own wake name, 10 languages"),
+    ("work", 3.0, "● Settings > Wake name: Operator, or any word\n● Italiano, English, Español, Français, Deutsch\n● Português, Русский, 中文, العربية, עברית\n● Speech recognition and voices run on your PC",
+     "github.com/DdosUnoIL/Cloude-voiceOp"),
 ]
 
 vc.list_voices = lambda: [{"label": "Heart — Kokoro (more natural)", "engine": "kokoro", "voice": CLAUDE}]
@@ -55,6 +66,9 @@ vc.active_session = lambda: "demo"
 vc.sessions_load = lambda: {"demo": {"transcript": "", "cwd": "my-project"}}
 vc.session_title = lambda path: "Fix login test"
 vc.watcher_alive = lambda sid: True
+SCENE = {"title": "Claude Code — chat", "url": None, "site": ""}
+gui.web.wants = lambda: bool(SCENE["site"])
+gui.web.site = lambda: SCENE["site"]
 gui.bridge_pid = lambda: os.getpid()
 gui.ctl = lambda *a: None
 
@@ -111,10 +125,14 @@ def wrap(d, text, f, width):
 def compose(window, chat, caption):
     img = Image.new("RGB", (W, H), "#05060a")
     d = ImageDraw.Draw(img)
-    d.text((40, 22), "Voice Operator for Claude Code", font=font(30, bold=True), fill="#eef1fb")
+    d.text((40, 22), "Voice Operator", font=font(30, bold=True), fill="#eef1fb")
     d.rounded_rectangle((40, 84, 624, 640), 12, fill="#14151b", outline="#2a2d3a")
-    d.text((60, 98), "Claude Code — chat", font=font(15, bold=True), fill="#8791b0")
+    d.text((60, 98), SCENE["title"], font=font(15, bold=True), fill="#8791b0")
     y = 136
+    if SCENE["url"]:
+        d.rounded_rectangle((60, 126, 604, 156), 15, fill="#0b0c11", outline="#2a2d3a")
+        d.text((76, 132), SCENE["url"], font=font(14), fill="#8791b0")
+        y = 174
     for who, text in chat:
         f = font(16, mono=who == "work")
         lines = wrap(d, text, f, 500)
@@ -138,10 +156,11 @@ def main():
     tts = Kokoro(str(MODELS / "kokoro-v1.0.onnx"), str(MODELS / "voices-v1.0.bin"))
     steps = []
     for who, what, shown, caption in SCRIPT:
-        if who == "work":
-            audio = np.zeros(int(what * SR), np.float32)
+        if who in ("work", "send", "scene"):
+            audio = np.zeros(int((1.4 if who == "scene" else what) * SR), np.float32)
+            shown = what if who == "scene" else shown
         else:
-            audio, sr = tts.create(what, voice=USER if who == "user" else CLAUDE, speed=1.0, lang="en-us")
+            audio, sr = tts.create(what, voice=USER if who in SPOKEN else CLAUDE, speed=1.0, lang="en-us")
             assert sr == SR
             shown = what
         steps.append((who, np.asarray(audio, np.float32), shown, caption))
@@ -179,34 +198,51 @@ def main():
         root.update()
         ff.stdin.write(compose(grab(root), chat, caption).tobytes())
 
-    for who, audio, shown, caption in [("idle", np.zeros(SR, np.float32), "", SCRIPT[0][3])] + steps:
-        audio = np.concatenate([audio, np.zeros(int(0.7 * SR), np.float32)])
+    held = []
+
+    def say(kind, text):
+        chat.append((kind, text))
+        with open(vc.CONV, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"kind": kind, "text": text, "ts": time.time()}) + "\n")
+
+    for who, audio, shown, caption in steps:
+        audio = np.concatenate([audio, np.zeros(int(0.6 * SR), np.float32)])
         n = int(np.ceil(len(audio) / SR * FPS))
         audio = np.pad(audio, (0, n * SR // FPS - len(audio)))
         track.append(audio)
-        speech = len(audio) / SR - 0.7
-        if who == "claude":
-            chat.append((who, shown))
-            with open(vc.CONV, "a", encoding="utf-8") as f:
-                f.write(json.dumps({"kind": who, "text": shown, "ts": time.time()}) + "\n")
+        speech = len(audio) / SR - 0.6
+        if who == "scene":
+            SCENE.update(zip(("title", "url", "site"), shown))
+            chat.clear()
+        elif who == "claude":
+            say(who, shown)
             env = [round(envelope(audio, i * 0.05), 3) for i in range(int(len(audio) / SR * 20))]
             t0 = time.time()
-        if who == "work":
+        elif who == "work":
             chat.append((who, shown))
+        elif who == "hold":
+            vc.HOLD.write_text("1")
+        elif who == "send":
+            vc.HOLD.unlink(missing_ok=True)
+            chat.clear()
+            say("user", " ".join(held))
         for i in range(n):
             t = i / FPS
-            if who == "user" and t < speech:
-                state(state="listening", in_speech=True, valid=True, checked=True, level=envelope(audio, t))
+            waiting = {"held": len(held), "heard": " ".join(held)} if who == "hold" and held else {}
+            if who in SPOKEN and t < speech:
+                state(state="listening", in_speech=True, valid=True, checked=True, level=envelope(audio, t), **waiting)
             elif who == "claude" and t < speech:
                 state(state="speaking", out_env=env, out_t0=t0, out_dt=0.05, barge_in=True, output="Headphones")
             elif who == "work":
                 state(state="transcribing" if t < 0.6 else "listening", valid=True)
             else:
-                state(state="listening")
-            if who == "user" and abs(t - speech) < 0.5 / FPS:      # end of sentence: it reaches the chat
-                chat.append((who, shown))
-                with open(vc.CONV, "a", encoding="utf-8") as f:
-                    f.write(json.dumps({"kind": who, "text": shown, "ts": time.time()}) + "\n")
+                state(state="listening", **waiting)
+            if who in SPOKEN and abs(t - speech) < 0.5 / FPS:      # end of sentence
+                if who == "user":
+                    say(who, shown)
+                else:
+                    held.append(shown.removeprefix("Operator, "))
+                    chat[:] = [("user", " ".join(held) + " …")]
             frame(caption)
     ff.stdin.close()
     assert ff.wait() == 0
@@ -220,7 +256,7 @@ def main():
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(TMP / "silent.mp4"), "-i", str(TMP / "sound.wav"),
                     "-c:v", "copy", "-c:a", "aac", "-shortest", "-movflags", "+faststart", str(mp4)], check=True)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vf",
-                    "fps=8,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer",
+                    "fps=6,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer",
                     str(gif)], check=True)
     print(f"{frames} frames, {frames / FPS:.0f} s -> {mp4} ({mp4.stat().st_size // 1024} KB), {gif.name} ({gif.stat().st_size // 1024} KB)")
 

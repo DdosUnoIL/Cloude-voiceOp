@@ -17,6 +17,19 @@ function Get-BridgePid {
     return $null
 }
 
+function Wait-User {
+    # Un riavvio butta via ciò che stai dicendo: aspetto che tu abbia finito (frasi con «Rifletto» comprese).
+    $f = Join-Path $run 'live.json'
+    for ($i = 0; $i -lt 240; $i++) {
+        try { $d = Get-Content $f -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { return }
+        $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        $busy = ($d.in_speech -and ($d.valid -or -not $d.checked)) -or $d.held -gt 0 -or ($d.voice_ts -and $now - $d.voice_ts -lt 4)
+        if (-not $busy -or $now - $d.ts -gt 5) { return }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'Stai ancora parlando: non riavvio. Riprova dopo.'
+}
+
 switch ($Cmd) {
     'start' {
         if (Get-BridgePid) { "Già acceso (pid $(Get-BridgePid))"; break }
@@ -30,7 +43,7 @@ switch ($Cmd) {
         $p = Get-BridgePid
         if ($p) { taskkill /PID $p /T /F | Out-Null; Remove-Item (Join-Path $run 'bridge.pid') -ErrorAction SilentlyContinue; "Fermato (pid $p)" } else { 'Non era acceso' }
     }
-    'restart' { & $PSCommandPath stop; & $PSCommandPath start }
+    'restart' { if (Get-BridgePid) { Wait-User }; & $PSCommandPath stop; & $PSCommandPath start }
     'lang' {
         & $py -c "import sys; sys.path.insert(0, sys.argv[1]); import voice_common as vc; vc.set_language(sys.argv[2])" $src "$Rest"
         if ($LASTEXITCODE -ne 0) { throw 'Language not changed' }

@@ -15,6 +15,7 @@ import time
 
 import lang
 import voice_common as vc
+import web
 import typer
 
 for _s in (sys.stdout, sys.stderr):      # rediretti su file userebbero cp1252: arabo, ebraico o cinese farebbero cadere il ponte
@@ -111,7 +112,7 @@ def echo_like(text):
 
 
 def strip_wake(text):
-    return lang.strip_wake(text, C["language"], C["wake_words"])
+    return lang.strip_wake(text, C["language"], vc.cfg()["wake_words"])     # riletto: il nome si cambia a voce accesa
 
 
 # ---------------- uscita vocale ----------------
@@ -256,14 +257,16 @@ def say(text):
 
 
 def user_has_floor():
-    """L'utente sta dicendo una frase che è (o potrebbe ancora essere) per Claude."""
-    return bool(LIVE.get("in_speech") and (LIVE.get("valid") or not LIVE.get("checked")))
+    """L'utente sta parlando a Claude: frase in corso, pausa appena fatta, o frasi raccolte con «Rifletto» non ancora inviate."""
+    speaking_now = LIVE.get("in_speech") and (LIVE.get("valid") or not LIVE.get("checked"))
+    return bool(speaking_now or held or time.time() - LIVE.get("voice_ts", 0) < 3.0)
 
 
-def wait_for_user(limit=20.0):
-    """Non parlare sopra chi sta parlando: la sua frase andrebbe persa. ponytail: tetto fisso, per non restare muti."""
+def wait_for_user(limit=90.0):
+    """Non parlare sopra chi sta parlando: il discorso andrebbe perso. Con frasi in attesa di «Invia» aspetto quanto serve;
+    altrimenti ponytail: tetto fisso, per non restare muti se il microfono sente un rumore continuo."""
     end = time.time() + limit
-    while user_has_floor() and time.time() < end and not stop_flag.is_set():
+    while user_has_floor() and (held or time.time() < end) and not stop_flag.is_set():
         time.sleep(0.1)
 
 
@@ -361,7 +364,17 @@ def send(rest, woke):
     if woke:                           # la finestra si prolunga SOLO con la parola di attivazione (o dopo che Claude parla): il rumore di fondo non la tiene aperta
         window_until = time.time() + C["conversation_window_s"]
     typed = False
-    if C.get("type_into_focus", True) and woke:       # solo con «Claude»: un messaggio digitato conta come TUO, il rumore di fondo no
+    if web.wants():                    # stai guardando il browser e una scheda è accesa: va alla chat della pagina
+        web.send(rest)
+        typed = True
+        log(f"AL BROWSER: {rest[:100]}")
+    elif web.needs_link():             # pagina di un'IA non ancora collegata: la collego e la frase la aspetta
+        if web.link():
+            vc.enqueue_speech(T["web_linking"], dedupe_s=0)
+        web.send(rest)
+        typed = True
+        log(f"COLLEGO IL BROWSER: {rest[:100]}")
+    if not typed and C.get("type_into_focus", True) and woke:       # solo con «Claude»: un messaggio digitato conta come TUO, il rumore di fondo no
         try:
             if not typer.focused_chat_is_listening():  # chat col focus senza ascolto attivo: la sveglio digitando
                 typed, info = typer.type_into_focus(f"[voce] {rest}")
@@ -386,7 +399,7 @@ def transcribe(pcm, strict=True):
     audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
     segs, _ = whisper.transcribe(
         audio, language=C["language"], beam_size=1, condition_on_previous_text=False,
-        vad_filter=False, initial_prompt=C["prompt_hint"],
+        vad_filter=False, initial_prompt=vc.cfg()["prompt_hint"],
     )
     keep, dropped = [], []
     for s in segs:                     # scarta ciò di cui Whisper stesso è poco sicuro (rumore, TV, allucinazioni)
@@ -423,7 +436,7 @@ def listen_loop():
     sil_max = int(C["silence_end_s"] * SR / CH)
     vc.SEND.unlink(missing_ok=True)
     set_status("listening")
-    log(f"In ascolto. Parola di attivazione: {C['wake_words'][0]}")
+    log(f"In ascolto. Parola di attivazione: {C['wake_name']}")
     with sd.RawInputStream(samplerate=SR, channels=1, dtype="int16", blocksize=CH, device=in_dev, callback=cb):
         while not stop_flag.is_set() and not reinit_req.is_set():
             with lock:
@@ -523,6 +536,8 @@ def listen_loop():
                             text = ""
                         log(f"HEARD ({time.time()-t0:.1f}s, {dur:.1f}s audio): {text}")
                         deliver(text, early)
+                        if LIVE.get("valid"):
+                            LIVE["voice_ts"] = time.time()     # se riprendi dopo una pausa breve, non ti parlo sopra
                         set_status("listening")
                     buf, in_speech, silence, speech_chunks = [], False, 0, 0
                     checked = False; LIVE.update(valid=False, checked=False)
@@ -539,6 +554,10 @@ if __name__ == "__main__":
             print(f"Già in esecuzione (pid {old})"); sys.exit(1)
     vc.PIDFILE.write_text(str(os.getpid()))
     threading.Thread(target=speaker_loop, daemon=True).start()
+    try:
+        web.serve()                    # estensione del browser (web/extension)
+    except OSError as e:
+        log(f"Ponte web non avviato: {e!r}")
     if T["kokoro_voices"] and (vc.HOME / "models" / "kokoro-v1.0.onnx").exists():   # precarico Kokoro in sottofondo: il cambio voce da menu è subito pronto
         threading.Thread(target=lambda: get_engine({"engine": "kokoro", "voice": T["kokoro_voices"][0][0]}), daemon=True).start()
     try:

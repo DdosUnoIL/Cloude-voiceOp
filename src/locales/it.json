@@ -1,6 +1,7 @@
 {
   "name": "Italiano",
   "cfg": {
+    "wake_name": "Operatore",
     "wake_words": [
       "claude",
       "clod",
@@ -95,7 +96,7 @@
   "active_chat": "CHAT ATTIVA",
   "no_chat": "nessuna chat agganciata",
   "voice": "VOCE",
-  "try": "Prova",
+  "try": "Ascolta la voce",
   "clear": "Pulisci",
   "on_btn": "Accendi",
   "off_btn": "Spegni",
@@ -114,6 +115,8 @@
     "it/it_IT/riccardo/x_low/it_IT-riccardo-x_low"
   ],
   "aliases": [],
+  "web_linking": "Collego la pagina. Non toccare tastiera e mouse per qualche secondo.",
+  "wake_label": "Nome di attivazione",
   "history": "Cronologia",
   "settings": "Impostazioni",
   "hold": "Rifletto",

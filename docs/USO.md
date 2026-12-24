@@ -14,7 +14,7 @@
 
 La skill si può richiamare anche con `/voice-operator:voce`.
 
-Ogni frase deve **iniziare con "Claude"**; dopo un'attivazione si può continuare per 25 secondi senza ripeterlo. Mentre Claude parla puoi interromperlo dicendo "Claude".
+Ogni frase deve **iniziare con il nome di attivazione** ("Operatore" se non lo cambi dal menu della finestra); dopo un'attivazione si può continuare per 25 secondi senza ripeterlo. Mentre Claude parla puoi interromperlo dicendo il nome di attivazione.
 
 La chat **attiva** è quella in primo piano in VS Code; se stai guardando altro, l'ultima in cui hai scritto.
 
@@ -27,6 +27,10 @@ Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra
 - **Rifletto ON/OFF**: su ON le pause non inviano nulla; le frasi si raccolgono e partono insieme quando premi **Invia**. Su OFF valgono i tempi normali.
 - **Nessuna chat collegata**: all'avvio e a ogni messaggio una finestrella spiega come collegarne una.
 - Voce e velocità cambiano anche a messaggio in corso, dal pezzo di frase successivo. La voce si prova con **☰ Impostazioni → Prova**.
+
+## Chat sul web (beta)
+
+Con la pagina di un'IA (Gemini, ChatGPT, Claude) davanti in Firefox, Chrome o Edge, di' il nome di attivazione e la frase. Se l'estensione manca o è spenta, il programma la installa, la accende e poi invia la frase. `Alt+Shift+O` la accende o spegne nella scheda corrente. A mano: `scripts\connect.ps1 -Browser chrome -Url https://gemini.google.com`.
 
 ## Comandi diretti
 
@@ -64,11 +68,12 @@ L'elenco completo è in `DEFAULT_CFG`, in [voice_common.py](../src/voice_common.
 
 | Sintomo | Cosa fare |
 |---|---|
-| `NON INSTALLATO` | eseguire `setup.ps1` |
+| `NON INSTALLATO` | eseguire `Install.cmd` |
+| Problemi di installazione | leggere `%LOCALAPPDATA%\VoiceOperator\install.log`; `Install.cmd -Check` elenca cosa manca |
 | Il ponte non parte | `voice.ps1 status` mostra le ultime righe di log e gli errori |
 | Errore CUDA | rilanciare con `-Cpu` e impostare `whisper_device: cpu`, `whisper_compute: int8` |
 | Non mi sente | `voice.ps1 devices`, poi impostare `mic` |
-| Frasi ignorate | iniziare con "Claude"; guardare `run\bridge.log` |
+| Frasi ignorate | iniziare con il nome di attivazione; guardare `run\bridge.log` |
 | Claude non risponde a voce | la chat deve essere agganciata (`attiva la voce`) e il plugin abilitato |
 | Si sente due volte | c'è una vecchia installazione con hook in `~/.claude/settings.json`: rimuoverli |
 

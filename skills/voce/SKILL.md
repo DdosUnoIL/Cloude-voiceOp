@@ -19,7 +19,7 @@ Comando di controllo (sotto: `VOICE <comando>`):
 
 ## Attivare (dichiara ogni passo)
 
-0. **Prima installazione** (`VOICE status` risponde `NOT INSTALLED`): spiega che `setup.ps1` crea un ambiente Python e scarica circa 2-3 GB di pacchetti e modelli, chiedi conferma, poi esegui `powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/setup.ps1"` in background.
+0. **Prima installazione** (`VOICE status` risponde `NOT INSTALLED`): spiega che l'installatore procura Python se manca, crea l'ambiente e scarica circa 2-3 GB di pacchetti e modelli, chiedi conferma, poi esegui `powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/install.ps1"` in background (apre una finestra con ciò che manca; il log è `%LOCALAPPDATA%\VoiceOperator\install.log`).
 1. `VOICE status`. Se spento: `VOICE start`, poi ricontrolla finché dice `listening` (il primo avvio richiede 20-50 secondi).
 2. `VOICE claim`: l'hook PreToolUse registra l'id di QUESTA sessione e il comando lo stampa. Più chat possono agganciarsi; le non agganciate restano mute.
 3. Carica il Monitor se serve (`ToolSearch select:Monitor`) e avvia con `timeout_ms: 1800000`, descrizione "voce operatore (chat attiva)": `"<DATI>/.venv/Scripts/python.exe" -u "${CLAUDE_PLUGIN_ROOT}/src/watch_inbox.py" --max-minutes 25 --session <ID_SESSIONE>`, dove `<DATI>` è `%LOCALAPPDATA%\VoiceOperator` espanso, con barre normali.
@@ -48,5 +48,5 @@ La frase arriva alla chat **attiva**: quella in primo piano in VS Code, altrimen
 ## Comandi
 
 - "stop voce" → `🔊 Voce spenta.`, ferma il Monitor (TaskStop), `VOICE stop`.
-- Le frasi senza la parola di attivazione "Claude" sono ignorate.
+- Le frasi senza il nome di attivazione sono ignorate (italiano "Operatore"; si cambia dal menu della finestra, chiave `wake_name` in `config.json`).
 - `VOICE status | start | stop | restart | lang | gui | devices | say "testo"`. Log in `%LOCALAPPDATA%\VoiceOperator\run\bridge.log` e `hook.log`; configurazione in `config.json` nella stessa cartella `VoiceOperator`.

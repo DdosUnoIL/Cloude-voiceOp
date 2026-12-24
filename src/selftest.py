@@ -16,7 +16,7 @@ from piper import PiperVoice  # noqa: E402
 from pysilero_vad import SileroVoiceActivityDetector  # noqa: E402
 
 C = vc.cfg()
-PHRASES = vc.tr()["selftest"]
+PHRASES = lang.renamed(vc.tr()["selftest"], vc.cfg()["wake_name"])
 voice = PiperVoice.load(str(vc.HOME / "models" / C["voice_model"]))
 t0 = time.time()
 model = WhisperModel(C["whisper_model"], device=C["whisper_device"], compute_type=C["whisper_compute"])

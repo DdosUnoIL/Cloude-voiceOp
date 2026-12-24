@@ -2,6 +2,17 @@
 
 What each version of Voice Operator improves. Newest first.
 
+## 1.6.0 — 2026-12-24
+- **Web chats (beta)**: talk to Gemini, ChatGPT or Claude in **Firefox, Chrome or Edge** and hear the answer. No Claude Code needed for this part.
+- **Automatic connection**: speak while an AI page is in front and the program installs and switches on its browser add-on by itself. No AI involved.
+- **One-click installation**: double-click `Install.cmd`. It gets Python and Git if missing, installs everything, checks microphone and audio, shows what it could not do in a window and writes `install.log`.
+- **Your own wake name**: "Operator" in the selected language by default (Operatore, Operador, Opérateur…), changeable from the ☰ menu. It now replaces "Claude" as the word to say.
+- The window shows where your sentence goes ("Web Gemini").
+- It no longer talks over you: restarts and replies wait until you have finished.
+- Fixed: the sphere could freeze after using Thinking.
+- "Try" is now "Hear the voice".
+- New demo video: installation, Claude Code, web chats, Thinking and Send.
+
 ## 1.5.0 — 2026-12-24
 - **Thinking ON/OFF and Send**: with Thinking on there is no time limit. Sentences are collected, pauses do not send them, and they leave together when you press Send. No need to repeat "Claude".
 - **Setup help**: if no chat is listening, at startup and each time you send a message, a window explains how to link one. It closes by itself once a chat connects.

@@ -8,7 +8,7 @@ import json
 import os
 import pathlib
 
-from lang import LANGS
+from lang import LANGS, norm
 
 CODE = pathlib.Path(__file__).resolve().parent
 HOME = pathlib.Path(os.environ.get("VOICE_OPERATOR_HOME")
@@ -27,6 +27,7 @@ LIVE = RUN / "live.json"          # stato in tempo reale per la finestra Voice O
 
 # Le chiavi che dipendono dalla lingua (parole di attivazione, voce, frasi) stanno in lang.py.
 DEFAULT_CFG = {
+    "wake_name": "Claude",          # parola di attivazione, si cambia dal menu della finestra
     "language": "it",               # "it" | "en": si cambia con `voice.ps1 lang <codice>` o dal menu della finestra
     # Dopo un'attivazione (o dopo che Claude ha finito di parlare) si può continuare senza ridirla.
     "conversation_window_s": 25,
@@ -60,7 +61,12 @@ def _user_cfg():
 def cfg():
     user = _user_cfg()
     lang = user.get("language", DEFAULT_CFG["language"])
-    return {**DEFAULT_CFG, **LANGS.get(lang, LANGS["en"])["cfg"], **user}
+    c = {**DEFAULT_CFG, **LANGS.get(lang, LANGS["en"])["cfg"], **user}
+    name = c["wake_name"] = (str(c["wake_name"]).split() or ["Claude"])[0]
+    if name.lower() != "claude":     # con Claude restano le varianti di come Whisper lo scrive
+        c["wake_words"] = [name] if any("\u4e00" <= ch <= "\u9fff" for ch in name) else norm(name, lang)
+        c["prompt_hint"] = c["prompt_hint"].replace("Claude", name)
+    return c
 
 
 def tr():
@@ -99,6 +105,11 @@ def set_language(code):
     user["language"] = code
     HOME.mkdir(parents=True, exist_ok=True)
     (HOME / "config.json").write_text(json.dumps(user, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def set_wake_name(name):
+    HOME.mkdir(parents=True, exist_ok=True)
+    (HOME / "config.json").write_text(json.dumps({**_user_cfg(), "wake_name": name}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def add_cuda_dlls():

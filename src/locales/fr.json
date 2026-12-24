@@ -1,6 +1,7 @@
 {
   "name": "Français",
   "cfg": {
+    "wake_name": "Opérateur",
     "wake_words": [
       "claude",
       "claud",
@@ -77,7 +78,7 @@
   "active_chat": "CHAT ACTIF",
   "no_chat": "aucun chat lié",
   "voice": "VOIX",
-  "try": "Tester",
+  "try": "Écouter la voix",
   "clear": "Effacer",
   "on_btn": "Allumer",
   "off_btn": "Éteindre",
@@ -91,6 +92,8 @@
     "Combien d'erreurs restent après la suppression des doublons dans le rapport ?",
     "Donne-moi un résumé de l'état des tests et dis-moi ce que je dois vérifier."
   ],
+  "web_linking": "Je connecte la page. Ne touchez ni au clavier ni à la souris pendant quelques secondes.",
+  "wake_label": "Nom d’activation",
   "history": "Historique",
   "settings": "Réglages",
   "hold": "Réflexion",

@@ -2,7 +2,7 @@
 
 # Voice Operator for Claude Code in VS Code
 
-Talk to Claude Code: say "Claude, …", the sentence lands in your chat, Claude works and answers out loud.
+Talk to Claude Code: say "Operator, …", the sentence lands in your chat, Claude works and answers out loud.
 Speech recognition (Whisper) and speech synthesis (Piper, Kokoro) run on your PC: **audio never leaves your computer**. The transcribed text reaches Claude as a normal message.
 
 It is a plugin: install it once and it works in every project and repository you open.
@@ -12,6 +12,18 @@ Speaks and understands **10 languages**, including Hebrew and Arabic.
 ![Demo: speaking to Claude Code and hearing the answer](docs/demo.gif)
 
 ▶ [Watch with sound](docs/demo.mp4). Scripted demo: real app window, simulated conversation, synthetic voices.
+
+## Web chats: Gemini, ChatGPT, Claude (beta)
+
+Put an AI page in front in **Firefox, Chrome or Edge** and say "Operator, …". The sentence is typed and sent, and the answer is read aloud.
+
+The first time, the program connects by itself (no AI involved): it loads the add-on in `web/extension` and switches it on, using keyboard and mouse for a few seconds (it tells you not to touch them).
+
+Know this before using it:
+- In Chrome and Edge it turns **Developer mode** on, which is required to load a local extension. In Firefox the add-on is temporary and is loaded again after each restart.
+- Your sentence goes to the AI site you are on, under that site's rules. The add-on talks only to the program on your PC (127.0.0.1), and only in the tab you connected (`Alt+Shift+O` turns it off).
+- Automatic installation works with browsers in **Italian or English**. A page is recognised from its title.
+- Tested on Windows with Firefox Developer Edition, Chrome 159 and Edge 159, on Gemini and ChatGPT.
 
 ## Languages
 
@@ -25,21 +37,33 @@ Speaks and understands **10 languages**, including Hebrew and Arabic.
 
 The language drives recognition, voice, wake word, narration, window and the language Claude speaks to you in. Setup picks your Windows language; change it from the menu in the window, by asking Claude, or with `voice.ps1 lang he`. Missing voices are downloaded on the first switch.
 
-The wake word is always "Claude", as pronounced in your language. Translations other than Italian and English have not been reviewed by native speakers: corrections are welcome (`src/locales/`).
+The wake word is "Operator" in your language (Operatore, Operador, Opérateur…) and changes with it; pick your own single word from the window menu (Wake name). Translations other than Italian and English have not been reviewed by native speakers: corrections are welcome (`src/locales/`).
 
 ## Requirements
 
 - Windows 10 or 11
-- [VS Code](https://code.visualstudio.com) with the [Claude Code](https://code.claude.com) extension. This is the setup it is built for and tested on; Claude Code in a plain terminal has not been tested
-- [Git for Windows](https://git-scm.com/download/win) (the hooks run in Git Bash)
-- Python 3.11 or [uv](https://docs.astral.sh/uv/)
 - Microphone and speakers or headphones
-- About 3 GB of disk space (more with GPU support)
+- About 5 GB of free disk space
 - NVIDIA GPU recommended; without one, the CPU runs a smaller Whisper model
+- For Claude Code: [VS Code](https://code.visualstudio.com) with the [Claude Code](https://code.claude.com) extension (the setup it is built for and tested on; a plain terminal has not been tested)
+- For web chats: Firefox, Chrome or Edge
+
+Python and Git do not need to be there beforehand: the installer gets them.
 
 ## Installation
 
-### 1. The plugin
+### 1. One click
+
+[Download the latest release](https://github.com/DdosUnoIL/Cloude-voiceOp/releases/latest) (Source code, zip), extract it to a folder you will keep, and double-click **`Install.cmd`**. If Windows warns about a downloaded file, choose *More info → Run anyway*.
+
+The installer:
+- installs what is missing (uv and Python 3.11, and Git if you have VS Code or Claude Code, through `winget`), the packages, Whisper and the voices, and a desktop icon;
+- checks disk space, microphone, audio output and browsers;
+- shows a window with anything it could not do, and writes everything to `%LOCALAPPDATA%\VoiceOperator\install.log`.
+
+Running it again only installs what is missing. Options: `-Check` (check only), `-Lang <code>`, `-Cpu`, `-NoShortcut`.
+
+### 2. The Claude Code plugin (only to talk to Claude Code)
 
 In Claude Code (terminal):
 
@@ -48,26 +72,13 @@ In Claude Code (terminal):
 /plugin install voice-operator@cloude-voiceop
 ```
 
-In the VS Code extension: type `/plugins`, open the **Marketplaces** tab and add `DdosUnoIL/Cloude-voiceOp`; then in the **Plugins** tab install `voice-operator` with *user* scope.
+In the VS Code extension: type `/plugins`, open the **Marketplaces** tab and add `DdosUnoIL/Cloude-voiceOp`; then in the **Plugins** tab install `voice-operator` with *user* scope. Restart the session (or run `/reload-plugins`).
 
-Restart the session (or run `/reload-plugins`).
-
-### 2. Environment and models (once)
-
-In a chat type **installa la voce** ("install the voice", or ask in your language): Claude asks for confirmation and runs the setup.
-
-Or run it yourself:
-
-```powershell
-git clone https://github.com/DdosUnoIL/Cloude-voiceOp
-powershell -ExecutionPolicy Bypass -File Cloude-voiceOp\scripts\setup.ps1
-```
-
-Options: `-Lang <code>` (language, default: your Windows one), `-Cpu` (ignore the GPU), `-NoShortcut` (no desktop icon).
+If you skipped step 1, type **installa la voce** ("install the voice", or ask in your language) in a chat: Claude asks for confirmation and runs the installer.
 
 ### 3. Try it
 
-Type **attiva la voce** ("turn voice on"), wait for "Voce attiva. Ti ascolto." and say: *"Claude, dimmi cosa c'è in questa cartella"* ("tell me what is in this folder").
+Type **attiva la voce** ("turn voice on"), wait for "Voce attiva. Ti ascolto." and say: *"Operator, tell me what is in this folder"*. For web chats only, open the **Voice Operator** desktop icon, put Gemini or ChatGPT in front and speak.
 
 ## Documentation
 
@@ -83,7 +94,7 @@ Type **attiva la voce** ("turn voice on"), wait for "Voce attiva. Ti ascolto." a
 /plugin uninstall voice-operator@cloude-voiceop
 ```
 
-After an update that changes the packages, run `setup.ps1` again. To remove data and models too, delete `%LOCALAPPDATA%\VoiceOperator` and the desktop icon.
+After an update that changes the packages, run `Install.cmd` again. To remove data and models too, delete `%LOCALAPPDATA%\VoiceOperator` and the desktop icon.
 
 ## Before you use it
 

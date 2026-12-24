@@ -1,6 +1,6 @@
 **English** · [Italiano](SPECIFICHE.md)
 
-# Specifications — Voice Operator 1.2.0
+# Specifications — Voice Operator 1.6.0
 
 ## Purpose
 
@@ -19,6 +19,9 @@ Hold a voice conversation with Claude Code, in any project, without sending audi
 | F7 | Handle several chats: only the linked and active one speaks and receives |
 | F8 | Status window with history and voice selection |
 | F9 | Install as a plugin that works in every project |
+| F10 | One-click installation that fetches prerequisites, reports what is missing in a window and logs it |
+
+**Web chats (1.6.0, beta).** With an AI page in front in Firefox, Chrome or Edge, the sentence is typed into the page and the new text is read aloud. A missing add-on is installed by `scripts/connect.ps1` through UI Automation, without any AI. Components: `src/web.py` (local server, one queue per browser), `web/extension` (Manifest V3).
 
 ## Non-functional requirements
 
@@ -45,6 +48,8 @@ A single process (`bridge.py`) handles audio input and output, so it knows when 
 | `hooks/hooks.json` | registers the three hooks |
 | `skills/voce/SKILL.md` | instructions for Claude |
 | `scripts/setup.ps1` | per-user installation |
+| `Install.cmd`, `scripts/install.ps1` | one-click installer: prerequisites, checks, window, `install.log` |
+| `scripts/connect.ps1`, `src/web.py`, `web/extension` | web chats |
 | `scripts/voice.ps1` | start, stop, status |
 | `src/bridge.py` | audio bridge |
 | `src/lang.py`, `src/locales/*.json` | languages: one file each |
@@ -68,6 +73,8 @@ A single process (`bridge.py`) handles audio input and output, so it knows when 
 - Anyone the microphone can hear can send a command with the wake word: turn voice off in shared spaces.
 - `typer.py` sends keystrokes only if the foreground window is VS Code on a known chat.
 - The history in `run` is stored in plain text.
+
+Web bridge: the server listens on 127.0.0.1:8765 only, requires the `X-Voice-Operator` header and the local Host, and sends no CORS headers, so web pages can neither read your sentences nor make the program speak. The add-on acts only on the connected tab. Chrome and Edge need Developer mode on.
 
 ## Verification
 

@@ -13,6 +13,21 @@ import hook_pretool  # noqa: E402
 import lang  # noqa: E402
 
 vc.download_voices = lambda code: None          # niente rete nel test
+assert vc.cfg()["wake_words"] == ["operatore"]                     # predefinito italiano
+for name, said in (("Operatore", "Operatore, apri il file"), ("Jarvis", "jarvis apri il file")):
+    vc.set_wake_name(name)
+    assert lang.strip_wake(said, "it", vc.cfg()["wake_words"]) == ("apri il file", True), name
+    assert not lang.strip_wake("Claude apri il file", "it", vc.cfg()["wake_words"])[1]
+for code, t in lang.LANGS.items():                               # il nome predefinito di ogni lingua si riconosce
+    (vc.HOME / "config.json").write_text(f'{{"language": "{code}"}}', encoding="utf-8")
+    name, words = vc.cfg()["wake_name"], vc.cfg()["wake_words"]
+    said = lang.renamed(t["selftest"][0], name)
+    rest, woke = lang.strip_wake(said, code, words)
+    assert woke and rest and name not in rest, (code, said, rest)
+(vc.HOME / "config.json").unlink()
+vc.set_wake_name("Claude")
+assert lang.strip_wake("Clod apri il file", "it", vc.cfg()["wake_words"])[1]      # varianti di Whisper
+(vc.HOME / "config.json").unlink()
 en = lang.LANGS["en"]
 assert set(lang.LANGS) == set("it en es fr de pt ru zh ar he".split())
 for code, t in lang.LANGS.items():

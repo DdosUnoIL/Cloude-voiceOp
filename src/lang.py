@@ -33,6 +33,15 @@ def _number(n, code):
     return str(n)
 
 
+def renamed(v, name):
+    """Il nome scelto al posto di «Claude», anche scritto in arabo, ebraico, russo o cinese; «Claude Code» resta, è il programma."""
+    if isinstance(v, list):
+        return [renamed(x, name) for x in v]
+    if not isinstance(v, str) or name.lower() == "claude":
+        return v
+    return re.sub("(?:Claude|كلود|קלוד|Клод|克劳德)(?! Code)", lambda m: name, v)
+
+
 def segments(text, least=25):
     """Pezzi brevi (frasi e incisi) da leggere uno alla volta: tra l'uno e l'altro si possono cambiare voce e velocità.
     I pezzi più corti di `least` caratteri si uniscono al successivo, per non spezzare la cadenza."""
@@ -59,6 +68,10 @@ def strip_wake(text, code, wake_words):
     t = LANGS.get(code, LANGS["en"])
     for alias in t["aliases"]:          # «Claude» scritto con i caratteri della lingua (cinese)
         text = text.replace(alias, " Claude ")
+    for w in wake_words:                # un nome cinese si cerca intero e si confronta come una parola sola
+        if any("\u4e00" <= ch <= "\u9fff" for ch in w):
+            text = text.replace(w, " voxwake ")
+            wake_words = [*wake_words, "voxwake"]
     text = text.strip()
     words = norm(text, code)
     mid = t["wake_mid"]

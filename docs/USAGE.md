@@ -16,7 +16,7 @@ Claude understands these requests in any language; the Italian forms are shown.
 
 The skill can also be called with `/voice-operator:voce`.
 
-Every sentence must **start with "Claude"**; after that you can keep talking for 25 seconds without repeating it. While Claude is speaking you can interrupt by saying "Claude".
+Every sentence must **start with the wake name** ("Operator" by default, changeable from the window menu); after that you can keep talking for 25 seconds without repeating it. While Claude is speaking you can interrupt by saying the wake name.
 
 The **active** chat is the one in the foreground in VS Code; if you are looking at something else, the last one you typed in.
 
@@ -29,6 +29,10 @@ Open it from the desktop icon or ask "apri la finestra della voce". It shows the
 - **Thinking ON/OFF**: with ON, pauses do not send anything; sentences are collected and leave together when you press **Send**. With OFF, the usual timing.
 - **No chat linked**: at startup and at each message a window explains how to link one.
 - Voice and speed can change while a message is being read, from the next phrase on. Use **☰ Settings → Test** to hear a voice.
+
+## Web chats (beta)
+
+With an AI page (Gemini, ChatGPT, Claude) in front in Firefox, Chrome or Edge, say the wake name and your sentence. If the add-on is missing or off, the program installs and switches it on, then sends the sentence. `Alt+Shift+O` turns it on or off in the current tab. By hand: `scripts\connect.ps1 -Browser chrome -Url https://gemini.google.com`.
 
 ## Direct commands
 
@@ -66,11 +70,12 @@ The full list is `DEFAULT_CFG` in [voice_common.py](../src/voice_common.py).
 
 | Symptom | What to do |
 |---|---|
-| `NON INSTALLATO` (not installed) | run `setup.ps1` |
+| `NON INSTALLATO` (not installed) | run `Install.cmd` |
+| Installation problems | read `%LOCALAPPDATA%\VoiceOperator\install.log`; `Install.cmd -Check` lists what is missing |
 | The bridge does not start | `voice.ps1 status` shows the last log lines and errors |
 | CUDA error | run setup with `-Cpu` and set `whisper_device: cpu`, `whisper_compute: int8` |
 | It does not hear you | `voice.ps1 devices`, then set `mic` |
-| Sentences ignored | start with "Claude"; check `run\bridge.log` |
+| Sentences ignored | start with the wake name; check `run\bridge.log` |
 | Claude does not answer out loud | the chat must be linked (`attiva la voce`) and the plugin enabled |
 | You hear everything twice | an older installation has hooks in `~/.claude/settings.json`: remove them |
 
