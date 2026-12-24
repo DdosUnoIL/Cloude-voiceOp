@@ -9,7 +9,7 @@ Riconoscimento (Whisper) e sintesi (Piper, Kokoro) girano sul tuo PC: **l'audio 
 
 ![Demo: si parla a Claude Code e si sente la risposta](docs/demo.gif)
 
-▶ [Guardalo con l'audio](docs/demo.mp4). Demo sceneggiata (in inglese): finestra vera, conversazione simulata, voci sintetiche.
+▶ [Guardalo con l'audio](docs/demo.mp4). Demo sceneggiata (in inglese): finestra vera e schermate vere (VS Code, Gemini, ChatGPT) da profili vuoti, conversazione simulata, voci sintetiche.
 
 ## Chat sul web: Gemini, ChatGPT, Claude (beta)
 
@@ -40,6 +40,10 @@ Un piccolo modello sul tuo PC (Qwen3-VL-2B, eseguito da llama.cpp; circa 1,6 GB,
 | tutto ciò che riguarda progetto o codice, e ogni dubbio | Claude Code |
 
 Cancellare, pagare, disinstallare, concedere permessi, Invio in terminali, finestre di dialogo e VS Code non si fanno a voce. Le frasi fisse dei comandi sono solo in italiano e inglese. Il modello è piccolo: le sue risposte sono semplici.
+
+Per decidere tu, inizia dicendo a chi è: «per Claude», «per Gemini», «per ChatGPT», «per il web», «per il computer». La tua scelta vale più del modello.
+
+Schermata a un'IA sul web: «chiedi a Gemini con uno screenshot dello schermo che cos'è» apre la pagina, incolla l'immagine e la domanda e legge la risposta. L'immagine **viene inviata a quel servizio**.
 
 ## Lingue
 

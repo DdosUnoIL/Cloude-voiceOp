@@ -11,7 +11,7 @@ Speaks and understands **10 languages**, including Hebrew and Arabic.
 
 ![Demo: speaking to Claude Code and hearing the answer](docs/demo.gif)
 
-▶ [Watch with sound](docs/demo.mp4). Scripted demo: real app window, simulated conversation, synthetic voices.
+▶ [Watch with sound](docs/demo.mp4). Scripted demo: real app window and real screens (VS Code, Gemini, ChatGPT) from clean profiles, simulated conversation, synthetic voices.
 
 ## Web chats: Gemini, ChatGPT, Claude (beta)
 
@@ -42,6 +42,10 @@ A small model on your PC (Qwen3-VL-2B, run by llama.cpp; about 1.6 GB, NVIDIA GP
 | anything about your project or code, and any doubt | Claude Code |
 
 Deleting, paying, uninstalling, granting permissions, Enter in terminals, dialogs and VS Code are never done by voice. The fixed command phrases are Italian and English only. The model is small: its answers are simple.
+
+To choose yourself, start with the recipient: "for Claude", "for Gemini", "for ChatGPT", "for the web", "for the computer". Your choice wins over the model.
+
+Screenshot to a web AI: "ask Gemini about a screenshot of my screen" opens the page, pastes the picture and your question, and reads the answer. The picture **is sent to that service**.
 
 ## Languages
 
