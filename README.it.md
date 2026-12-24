@@ -9,7 +9,7 @@ Riconoscimento (Whisper) e sintesi (Piper, Kokoro) girano sul tuo PC: **l'audio 
 
 ![Demo: si parla a Claude Code e si sente la risposta](docs/demo.gif)
 
-▶ [Guardalo con l'audio](docs/demo.mp4). Demo sceneggiata (in inglese): finestra vera e schermate vere (VS Code, Gemini, ChatGPT) da profili vuoti, conversazione simulata, voci sintetiche.
+▶ [Guardalo con l'audio](docs/demo.mp4). Demo sceneggiata (in inglese): registrazione vera di finestre vere (VS Code, Claude Code su un progetto usa e getta, Gemini, ChatGPT) con profili vuoti. Uno script passa le frasi al programma come testo e le pronuncia con voci sintetiche; nelle scene web scrive nella pagina al posto dell'estensione.
 
 ## Chat sul web: Gemini, ChatGPT, Claude (beta)
 

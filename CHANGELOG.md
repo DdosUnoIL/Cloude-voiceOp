@@ -2,6 +2,10 @@
 
 What each version of Voice Operator improves. Newest first.
 
+## 1.7.2 — 2026-12-24
+- Light questions are answered in your language: with English (or another non-Italian language) the local model could reply in Italian.
+- New demo video, recorded from real windows: the program really switches, types and clicks, Claude Code really fixes a bug, Gemini and ChatGPT really answer.
+
 ## 1.7.1 — 2026-12-24
 - **Say who it is for at the start**: "for Claude", "for Gemini", "for ChatGPT", "for the web", "for the computer". Your choice wins over the local model.
 - **Screenshot to Gemini or ChatGPT**: "ask Gemini about a screenshot of my screen"; the answer is read aloud.

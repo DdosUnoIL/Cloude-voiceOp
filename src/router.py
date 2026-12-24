@@ -207,9 +207,16 @@ def route(text):
 
 def answer_self(text):
     """Le domande leggere non meritano un'IA grande: risponde il modello piccolo."""
-    system = (f"Sei {vc.cfg()['wake_name']}, un assistente vocale. Rispondi nella lingua dell'utente con una o due frasi brevi, "
-              "semplici e cordiali, senza elenchi e senza ripetere la domanda. Se ti chiedono un gusto o un'opinione, scegline una con leggerezza.")
-    shot = [{"role": "user", "content": "preferisci il mare o la montagna?"}, {"role": "assistant", "content": "La montagna: mi piace il silenzio. E tu?"}]
+    name = vc.cfg()["wake_name"]
+    if vc.cfg()["language"] == "it":
+        system = (f"Sei {name}, un assistente vocale. Rispondi nella lingua dell'utente con una o due frasi brevi, "
+                  "semplici e cordiali, senza elenchi e senza ripetere la domanda. Se ti chiedono un gusto o un'opinione, scegline una con leggerezza.")
+        example = ("preferisci il mare o la montagna?", "La montagna: mi piace il silenzio. E tu?")
+    else:      # con istruzioni ed esempio in italiano il modello risponde in italiano anche a chi parla inglese
+        system = (f"You are {name}, a voice assistant. Reply in the user's language with one or two short, simple, friendly sentences, "
+                  "no lists, without repeating the question. If asked for a taste or an opinion, pick one lightheartedly.")
+        example = ("do you prefer the sea or the mountains?", "The mountains: I like the quiet. And you?")
+    shot = [{"role": "user", "content": example[0]}, {"role": "assistant", "content": example[1]}]
     said = request([{"role": "system", "content": system}, *shot, {"role": "user", "content": text}], 120, timeout=15)
     return said and re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF]", "", said).strip()      # le faccine non si leggono
 

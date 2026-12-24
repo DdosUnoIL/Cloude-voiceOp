@@ -1,6 +1,6 @@
 {
   "name": "voice-operator",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Talk by voice to Claude Code in VS Code, and to Gemini, ChatGPT or Claude in Firefox, Chrome and Edge, fully local (Whisper + Piper/Kokoro). 10 languages, including Hebrew and Arabic. Windows.",
   "author": {
     "name": "Daniel (DdosUnoIL)"

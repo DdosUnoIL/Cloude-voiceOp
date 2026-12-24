@@ -91,6 +91,7 @@ router.destination = lambda text: "chat"
 assert real_route("ti piace la pioggia") == "chat"
 router.destination = lambda text: None                             # modello assente: tutto a Claude Code
 assert not real_route("che ore sono a Tokyo")
+real_answer_self = router.answer_self
 router.route, router.answer_self = lambda text: "chat", lambda text: "Il sole."
 done.clear()
 assert router.handle("ti piace più la pioggia o il sole") == "Il sole." and not done
@@ -127,4 +128,9 @@ assert router.dictation_target() == "Blocco note"
 window[:] = ["PowerShell", "CASCADIA_HOSTING_WINDOW_CLASS"]
 assert router.handle("detta format c:") == t["r_refused"] and router.handle("premi invio") == t["r_refused"] and not done
 assert "type" not in router.ACTIONS and not router.trusted("mi serve salva", "click", "salva")   # il modello non può
+seen, base = [], router.vc.cfg()                                # in inglese il modello riceve istruzioni inglesi
+router.request = lambda messages, *a, **k: seen.append(messages) or "ok"
+router.vc.cfg = lambda: {**base, "language": "en", "wake_name": "Operator"}
+real_answer_self("do you like rain?")
+assert seen[-1][0]["content"].startswith("You are Operator") and "Reply in" in seen[-1][0]["content"]
 print("OK")

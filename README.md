@@ -11,7 +11,7 @@ Speaks and understands **10 languages**, including Hebrew and Arabic.
 
 ![Demo: speaking to Claude Code and hearing the answer](docs/demo.gif)
 
-▶ [Watch with sound](docs/demo.mp4). Scripted demo: real app window and real screens (VS Code, Gemini, ChatGPT) from clean profiles, simulated conversation, synthetic voices.
+▶ [Watch with sound](docs/demo.mp4). Scripted demo: a real recording of real windows (VS Code, Claude Code on a throwaway project, Gemini, ChatGPT) with empty profiles. A script gives the sentences to the program as text and speaks them with synthetic voices; in the web scenes it types into the page in place of the browser add-on.
 
 ## Web chats: Gemini, ChatGPT, Claude (beta)
 
