@@ -19,7 +19,7 @@ La prima volta il programma si collega da solo (senza IA): carica l'estensione i
 
 Da sapere prima di usarlo:
 - In Chrome ed Edge attiva la **Modalità sviluppatore**, necessaria per caricare un'estensione locale. In Firefox l'estensione è temporanea e viene ricaricata dopo ogni riavvio.
-- La frase va al sito dell'IA che hai davanti, con le sue regole. L'estensione parla solo col programma sul tuo PC (127.0.0.1) e solo nella scheda collegata (`Alt+Shift+O` la spegne).
+- La frase va al sito dell'IA che hai davanti, con le sue regole. L'estensione parla solo col programma sul tuo PC (127.0.0.1) sulle pagine delle IA (lì è sempre accesa e legge le risposte) e sulle schede che colleghi con `Alt+Shift+O`.
 - L'installazione automatica funziona con browser in **italiano o inglese**. La pagina si riconosce dal titolo.
 - Provata su Windows con Firefox Developer Edition, Chrome 159 ed Edge 159, su Gemini e ChatGPT.
 

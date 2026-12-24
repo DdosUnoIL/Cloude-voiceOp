@@ -46,31 +46,36 @@ SCRIPT = [
     ("user", "Operator, do you prefer rain or sunshine?", None, "Small talk stays on your PC"),
     ("work", 1.6, "● Local model: light question, I answer it", "No tokens spent"),
     ("claude", "Sunshine. But a rainy evening is nice too.", None, "No tokens spent"),
-    ("scene", ("Notepad", None, "", "Notepad"), None, "New: computer commands"),
-    ("user", "Operator, open notepad.", None, "Open programs, sites, documents, windows"),
-    ("work", 1.6, "● Notepad opened", "Done on the PC, no AI needed for clear commands"),
+    ("scene", ("Dictation into any program", None, "", "Visual Studio Code"), None, "New: computer commands"),
+    ("shot", "vscode-notes"),
+    ("user", "Operator, open notes.", None, "Open programs, sites, documents, windows"),
+    ("work", 1.6, "● Opened", "Done on the PC, no AI needed for clear commands"),
     ("user", "Operator, type: see you tomorrow at nine.", None, "Dictate into any program"),
-    ("work", 2.0, "See you tomorrow at nine.", "The window shows where your words go"),
+    ("work", 2.0, "● Typed where the cursor is", "The window shows where your words go"),
     ("user", "Operator, click File.", None, "Click buttons by name"),
     ("work", 1.8, "● Clicked “File”\n● Delete, pay and permissions stay on the keyboard", "Risky actions are never done by voice"),
     ("scene", ("Pictures — on your PC", None, ""), None, "New: it can look at pictures"),
     ("user", "Operator, look at the screen.", None, "The image never leaves your computer"),
     ("claude", "A code editor is open, with a terminal below running the tests.", None, "Described by the local model"),
     ("scene", ("Claude Code — chat", None, ""), None, "Work goes to Claude Code"),
+    ("shot", "vscode-code"),
     ("user", "Operator, the login test is failing. Can you find out why?", None, "Project questions go to your chat"),
     ("work", 2.2, "● Reading tests/test_login.py\n● Reading src/auth.py", "Claude Code works as usual"),
     ("claude", "Found it. The token expiry check was wrong. I fixed it, and all twelve tests pass.", None, "…and answers out loud"),
     ("scene", ("Gemini — in your browser", "gemini.google.com", "Gemini"), None, "Web chats: Firefox, Chrome and Edge"),
+    ("shot", "gemini-empty"),
     ("user", "Operator, open Gemini and ask for a mushroom risotto recipe.", None, "Open the page and ask in one sentence"),
-    ("work", 2.4, "● Opening Gemini\n● Page connected, question typed", "No Claude Code needed"),
+    ("work", 1.6, "● Opening Gemini, typing the question", "No Claude Code needed"),
+    ("shot", "gemini-answer"),
     ("claude", "Toast the rice, add stock a little at a time, and stir in the mushrooms.", None, "The answer is read aloud"),
     ("scene", ("ChatGPT — take your time", "chatgpt.com", "ChatGPT"), None, "Thinking and Send"),
+    ("shot", "chatgpt-answer"),
     ("hold", "Operator, give me an idea for dinner.", None, "Thinking ON: pauses send nothing"),
     ("hold", "Something with tomatoes, and quick.", None, "Press Send when you are done"),
     ("send", 1.4, None, "Press Send when you are done"),
-    ("claude", "Try spaghetti with cherry tomatoes and basil. Fifteen minutes.", None, "Say your wake name to stop it"),
-    ("scene", ("Yours", None, ""), None, "Version 1.7.0"),
-    ("work", 3.4, "● Your own wake name, 10 languages\n● Italiano, English, Español, Français, Deutsch\n● Português, Русский, 中文, العربية, עברית\n● Speech, voices and the small model run on your PC",
+    ("claude", "Try a quick tomato and garlic pasta. Twenty minutes.", None, "Every answer on these pages is read aloud. Say your wake name to stop it"),
+    ("scene", ("Yours", None, ""), None, "Version 1.7.1"),
+    ("work", 3.4, "● Your own wake name, 10 languages\n● Italiano, English, Español, Français, Deutsch\n● Português, Русский, Chinese, Arabic, Hebrew\n● Speech, voices and the small model run on your PC",
      "github.com/DdosUnoIL/Cloude-voiceOp"),
 ]
 
@@ -80,7 +85,7 @@ vc.active_session = lambda: "demo"
 vc.sessions_load = lambda: {"demo": {"transcript": "", "cwd": "my-project"}}
 vc.session_title = lambda path: "Fix login test"
 vc.watcher_alive = lambda sid: True
-SCENE = {"title": "Claude Code — chat", "url": None, "site": "", "target": None}
+SCENE = {"title": "Claude Code — chat", "url": None, "site": "", "target": None, "shot": None}
 gui.router.dictation_target = lambda: SCENE["target"]
 gui.web.wants = lambda: bool(SCENE["site"])
 gui.web.site = lambda: SCENE["site"]
@@ -141,28 +146,38 @@ def compose(window, chat, caption):
     img = Image.new("RGB", (W, H), "#05060a")
     d = ImageDraw.Draw(img)
     d.text((40, 22), "Voice Operator", font=font(30, bold=True), fill="#eef1fb")
-    d.rounded_rectangle((40, 84, 624, 640), 12, fill="#14151b", outline="#2a2d3a")
+    right = 844 if SCENE["shot"] else 624              # con una schermata vera il pannello si allarga e la finestra si stringe
+    d.rounded_rectangle((40, 84, right, 640), 12, fill="#14151b", outline="#2a2d3a")
     d.text((60, 98), SCENE["title"], font=font(15, bold=True), fill="#8791b0")
     y = 136
     if SCENE["url"]:
-        d.rounded_rectangle((60, 126, 604, 156), 15, fill="#0b0c11", outline="#2a2d3a")
+        d.rounded_rectangle((60, 126, right - 20, 156), 15, fill="#0b0c11", outline="#2a2d3a")
         d.text((76, 132), SCENE["url"], font=font(14), fill="#8791b0")
         y = 174
-    for who, text in chat:
-        f = font(16, mono=who == "work")
-        lines = wrap(d, text, f, 500)
+    shown = chat
+    if SCENE["shot"]:                                   # schermata vera sopra, le ultime due righe della conversazione sotto
+        picture = Image.open(DOCS / "shots" / f"{SCENE['shot']}.jpg")
+        k = min((right - 80) / picture.width, (580 - y) / picture.height)
+        picture = picture.resize((int(picture.width * k), int(picture.height * k)), Image.LANCZOS)
+        img.paste(picture, (40 + (right - 40 - picture.width) // 2, y))
+        y += picture.height + 10
+        shown = chat[-1:]
+    for who, text in shown:
+        f = font(16 if not SCENE["shot"] else 14, mono=who == "work")
+        lines = wrap(d, text, f, right - 124)
         hh = len(lines) * 24 + 16
         if who != "work":
-            d.rounded_rectangle((60, y, 604, y + hh), 8, fill={"user": "#12341f", "claude": "#241a3f"}[who])
+            d.rounded_rectangle((60, y, right - 20, y + hh), 8, fill={"user": "#12341f", "claude": "#241a3f"}[who])
         colour = {"user": "#baf5d0", "claude": "#dcc8ff", "work": "#8791b0"}[who]
         for i, line in enumerate(lines):
             d.text((74, y + 8 + i * 24), line, font=f, fill=colour)
         y += hh + 12
-    window = window.resize((592, round(window.height * 592 / window.width)), Image.LANCZOS)
-    img.paste(window, (648, 84 + (556 - window.height) // 2))
+    width = W - right - 40
+    window = window.resize((width, round(window.height * width / window.width)), Image.LANCZOS)
+    img.paste(window, (right + 24, 84 + (556 - window.height) // 2))
     f = font(24, bold=True)
     d.text(((W - d.textlength(caption, font=f)) / 2, 654), caption, font=f, fill="#c58bff")
-    note = "Scripted demo: real app window, simulated conversation, synthetic voices"
+    note = "Scripted demo: real app window and real screens from clean profiles, synthetic voices"
     d.text((W - 40 - d.textlength(note, font=font(12)), 696), note, font=font(12), fill="#5b6378")
     return img
 
@@ -170,7 +185,12 @@ def compose(window, chat, caption):
 def main():
     tts = Kokoro(str(MODELS / "kokoro-v1.0.onnx"), str(MODELS / "voices-v1.0.bin"))
     steps = []
-    for who, what, shown, caption in SCRIPT:
+    for who, *what in SCRIPT:
+        if who != "shot":
+            what, shown, caption = what
+        if who == "shot":
+            steps.append((who, np.zeros(int(0.4 * SR), np.float32), what[0], steps[-1][3]))
+            continue
         if who in ("work", "send", "scene"):
             audio = np.zeros(int((1.4 if who == "scene" else what) * SR), np.float32)
             shown = what if who == "scene" else shown
@@ -226,8 +246,10 @@ def main():
         audio = np.pad(audio, (0, n * SR // FPS - len(audio)))
         track.append(audio)
         speech = len(audio) / SR - 0.6
-        if who == "scene":
-            SCENE["target"] = None
+        if who == "shot":
+            SCENE["shot"] = shown
+        elif who == "scene":
+            SCENE["target"] = SCENE["shot"] = None
             SCENE.update(zip(("title", "url", "site", "target"), shown))
             chat.clear()
         elif who == "claude":

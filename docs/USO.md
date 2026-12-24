@@ -30,11 +30,13 @@ Si apre dall'icona sul desktop o chiedendo "apri la finestra della voce". Mostra
 
 ## Chat sul web (beta)
 
-Con la pagina di un'IA (Gemini, ChatGPT, Claude) davanti in Firefox, Chrome o Edge, di' il nome di attivazione e la frase. Se l'estensione manca o è spenta, il programma la installa, la accende e poi invia la frase. `Alt+Shift+O` la accende o spegne nella scheda corrente. A mano: `scripts\connect.ps1 -Browser chrome -Url https://gemini.google.com`.
+Con la pagina di un'IA (Gemini, ChatGPT, Claude) davanti in Firefox, Chrome o Edge, di' il nome di attivazione e la frase. Se l'estensione manca o è spenta, il programma la installa, la accende e poi invia la frase. Sulle pagine delle IA (Gemini, ChatGPT, Claude, Copilot, Perplexity) la lettura è sempre accesa, anche per le domande scritte a mano; su ogni altra pagina la accende `Alt+Shift+O`. A mano: `scripts\connect.ps1 -Browser chrome -Url https://gemini.google.com`.
 
 ## Comandi al computer e modello locale (dalla 1.7)
 
 Un piccolo modello sul tuo PC (Qwen3-VL-2B, eseguito da llama.cpp; circa 1,6 GB, GPU NVIDIA) smista quello che dici. Si accende e spegne dal menu ☰ (**Comandi al computer**). Di' prima il nome di attivazione.
+
+Puoi dire tu il destinatario all'inizio, e vince sullo smistamento: «per Claude …», «per Gemini …», «per ChatGPT …», «per web …», «per il computer …». «Per Gemini, uno screenshot e chiedigli …» gli manda l'immagine dello schermo.
 
 | Cosa dici | Cosa succede |
 |---|---|

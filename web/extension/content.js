@@ -1,7 +1,13 @@
-// Site-independent: type the sentence into the page's chat box, then read whatever new text grows on the page.
+// Site-independent: type the sentence into the page's chat box, and read whatever new text grows on the page after a
+// question is sent, by the program or by you.
 (() => {
   if (window.__voiceOperator) return;
   window.__voiceOperator = true;
+  // on these sites the script loads by itself and the button cannot switch it off
+  const ALWAYS = /(^|\.)(gemini\.google\.com|chatgpt\.com|claude\.ai|copilot\.microsoft\.com|perplexity\.ai)$/.test(location.hostname);
+  const BOX = "textarea,[contenteditable=''],[contenteditable=true],[role=textbox]";
+  let on = false;                       // on other pages the first click of the button turns it on
+  if (ALWAYS) on = true;
   const browser = globalThis.browser || globalThis.chrome;
 
   const QUIET_MS = 2500;       // no new text for this long = the answer is finished
@@ -18,8 +24,7 @@
   const norm = (s) => s.replace(/\s+/g, " ").trim();
 
   function chatBox() {
-    const sel = "textarea,[contenteditable=''],[contenteditable=true],[role=textbox]";
-    const boxes = [...document.querySelectorAll(sel)].filter(visible);
+    const boxes = [...document.querySelectorAll(BOX)].filter(visible);
     const active = boxes.find((b) => b === document.activeElement);
     // else the lowest one on screen: in chat pages the composer is at the bottom
     return active || boxes.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0];
@@ -39,15 +44,17 @@
 
   const boxText = (box) => norm(box.value !== undefined ? box.value : box.textContent);
 
+  const isSend = (b) => /send|invia|submit|enviar|envoyer|senden|שלח/i.test(
+    [b.getAttribute("aria-label"), b.title, b.dataset.testid, b.className].join(" "));
+  const reply = (text) => browser.runtime.sendMessage({ reply: text });
+
   function submit(box) {
     const key = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true };
     box.dispatchEvent(new KeyboardEvent("keydown", key));
     box.dispatchEvent(new KeyboardEvent("keyup", key));
     setTimeout(() => {                       // Enter ignored: press the send button
       if (!boxText(box)) return;
-      const send = [...document.querySelectorAll("button,[role=button]")].filter(visible).find((b) =>
-        /send|invia|submit|enviar|envoyer|senden|שלח/i.test(
-          [b.getAttribute("aria-label"), b.title, b.dataset.testid, b.className].join(" ")));
+      const send = [...document.querySelectorAll("button,[role=button]")].filter(visible).find(isSend);
       if (send) send.click();
     }, 700);
   }
@@ -119,12 +126,39 @@
     watching = { stop, quiet: window.__voiceOperatorQuiet || QUIET_MS };
   }
 
-  browser.runtime.onMessage.addListener((msg) => {
-    if (!msg.say) return;
+  function say(text) {
     const box = chatBox();
-    if (!box) return browser.runtime.sendMessage({ reply: "Non trovo la casella di testo in questa pagina." });
-    type(box, msg.say);
-    watch(norm(msg.say), (reply) => browser.runtime.sendMessage({ reply }));
+    if (!box) return reply("Non trovo la casella di testo in questa pagina.");
+    type(box, text);
+    watch(norm(text), reply);
     submit(box);
+  }
+
+  // You sent something yourself (keyboard, mouse, or the program pressing Enter): read that answer too.
+  // Our own synthetic events are not "trusted", so they are not counted twice.
+  const yours = (e) => on && (e.isTrusted || window.__voiceOperatorTest);
+  const sent = (box) => { const text = box && boxText(box); if (text) watch(text, reply); };
+  window.addEventListener("keydown", (e) => {
+    if (yours(e) && e.key === "Enter" && !e.shiftKey && !e.isComposing) sent(e.target.closest && e.target.closest(BOX));
+  }, true);
+  window.addEventListener("click", (e) => {
+    const button = e.target.closest && e.target.closest("button,[role=button]");
+    if (yours(e) && button && isSend(button)) sent(chatBox());
+  }, true);
+
+  browser.runtime.onMessage.addListener((msg, sender, respond) => {
+    if (msg.say) say(msg.say);
+    if (msg.toggle) {
+      on = ALWAYS || !on;
+      respond({ on });
+    }
   });
+
+  setInterval(async () => {
+    if (!on || document.visibilityState !== "visible") return;
+    try {
+      const answerBack = await browser.runtime.sendMessage({ poll: true, site: location.hostname });
+      if (answerBack && answerBack.text) say(answerBack.text);
+    } catch (e) { /* the add-on was reloaded: this copy is orphaned */ }
+  }, 1000);
 })();

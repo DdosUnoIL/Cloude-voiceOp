@@ -43,10 +43,10 @@ def connected(browser=None):
     return False
 
 
-def site():
-    """Nome del sito della scheda accesa nel browser davanti: «Gemini», «ChatGPT»… o il suo indirizzo."""
+def site(browser=None):
+    """Nome del sito della scheda accesa nel browser (quello davanti, se non lo dici): «Gemini», «ChatGPT»… o il suo indirizzo."""
     try:
-        host = _alive(front()).read_text().split()[1]
+        host = _alive(browser or front()).read_text().split()[1]
     except (OSError, IndexError):
         return ""
     return next((name for key, name in SITES.items() if key in host), host.removeprefix("www."))
@@ -117,11 +117,14 @@ def serve(port=PORT):
             self._reply(200, {"text": text})
 
         def do_POST(self):                      # /say: la risposta letta dalla pagina
+            try:                                # il corpo si legge anche se rifiuto: senza, Windows tronca la connessione
+                body = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 100_000))
+            except ValueError:
+                body = b""
             if not self._allowed():
                 return
             try:
-                n = min(int(self.headers.get("Content-Length", 0)), 100_000)
-                text = str(json.loads(self.rfile.read(n).decode("utf-8"))["text"])[:6000]
+                text = str(json.loads(body.decode("utf-8"))["text"])[:6000]
             except (ValueError, KeyError, TypeError):
                 return self._reply(400)
             vc.enqueue_speech(text, dedupe_s=0)

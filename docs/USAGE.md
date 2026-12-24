@@ -32,11 +32,13 @@ Open it from the desktop icon or ask "apri la finestra della voce". It shows the
 
 ## Web chats (beta)
 
-With an AI page (Gemini, ChatGPT, Claude) in front in Firefox, Chrome or Edge, say the wake name and your sentence. If the add-on is missing or off, the program installs and switches it on, then sends the sentence. `Alt+Shift+O` turns it on or off in the current tab. By hand: `scripts\connect.ps1 -Browser chrome -Url https://gemini.google.com`.
+With an AI page (Gemini, ChatGPT, Claude) in front in Firefox, Chrome or Edge, say the wake name and your sentence. If the add-on is missing or off, the program installs and switches it on, then sends the sentence. On AI pages (Gemini, ChatGPT, Claude, Copilot, Perplexity) reading is always on, also for questions you type by hand; on any other page `Alt+Shift+O` turns it on. By hand: `scripts\connect.ps1 -Browser chrome -Url https://gemini.google.com`.
 
 ## Computer commands and the local model (new in 1.7)
 
 A small model on your PC (Qwen3-VL-2B, run by llama.cpp; about 1.6 GB, NVIDIA GPU) sorts what you say. Turn it on or off from the ☰ menu (**Computer commands**). Say your wake name first.
+
+You can name the recipient first, and it overrides the sorting: "for Claude …", "for Gemini …", "for ChatGPT …", "for web …", "for computer …". "For Gemini, a screenshot, and ask …" sends it the picture of your screen.
 
 | You say | What happens |
 |---|---|

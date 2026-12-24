@@ -58,6 +58,21 @@ for said, what in (("Detta ciao, come va?", ("type", "Ciao, come va? ")), ("scri
     done.clear()
     assert router.handle(said) == "" and done == [what], (said, done)
 t = vc.tr()
+assert router.addressed("per Cloud, correggi i test") == ("claude", "correggi i test")
+assert router.addressed("invia a Gemini uno screenshot e chiedigli che cos'è")[0] == "gemini"
+assert router.addressed("per web che tempo fa") == ("web", "che tempo fa") and router.addressed("per favore apri paint") is None
+assert router.handle("per Claude, apri la calcolatrice") is None and router.for_claude("per cloud apri la calcolatrice")
+done.clear()
+assert router.handle("per il computer apri la calcolatrice") and done == ["calc.exe"]
+shots, real_execute = [], router.execute
+router.execute = lambda *a: shots.append(a) or "ok"
+router.handle("invia a Gemini uno screenshot dello schermo e chiedigli che cos'è")
+assert shots == [("shot_ask", "gemini\nche cos'è")], shots
+router.execute = real_execute
+done.clear()
+assert router.rules("voglio che fai uno screenshot dello schermo e lo passi a Gemini e gli chiedi che cosa sta avvenendo.") == ("shot_ask", "gemini\nche cosa sta avvenendo.")
+assert router.rules("fai uno screenshot e passalo a ChatGPT") == ("shot_ask", "chatgpt\n")
+assert router.rules("non passare lo screenshot a Gemini") is None and router.rules("come si fa uno screenshot") is None
 assert router.ASKS[0].match("apri i gemini e chiedigli la ricetta").group(2) == "la ricetta"
 saved, router.typer.PROJECTS = router.typer.PROJECTS, vc.HOME
 assert router.for_claude("questo messaggio invialo a CloudCode") and router.for_claude("mettilo su GitHub")

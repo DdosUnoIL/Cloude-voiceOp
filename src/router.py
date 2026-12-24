@@ -74,7 +74,15 @@ ASKS = (   # «apri Gemini, vai nella scheda e chiedi…» e «chiedi a Gemini�
 )
 
 
+# «fai uno screenshot e passalo a Gemini (e chiedigli…)»: l'immagine va al sito solo se lo nomini
+SHOT = re.compile(r"^(?=.*\b(?:screenshot|schermata|foto dello schermo)\b).*?\b(gemini|chatgpt|chat gpt)\b"
+                  r"(?:.*?\b(?:chiedi(?:gli)?|chiedendo(?:gli)?|domanda(?:gli)?|ask(?:ing)?(?: it| him)?)\b[\s:,]+(.+))?", re.I)
+
+
 def rules(text):
+    m = SHOT.match(text.strip())
+    if m and not re.search(r"\b(non|don't|do not)\b", text, re.I):
+        return "shot_ask", m.group(1).lower().replace(" ", "") + "\n" + (m.group(2) or "")
     m = next(filter(None, (p.match(text.strip()) for p in ASKS)), None)
     if m:
         return "ask", m.group(1).lower().replace(" ", "") + "\n" + m.group(2)
@@ -248,7 +256,38 @@ def look(what, question):
 FOR_CLAUDE = re.compile(r"\b(cl(au|ou)d[ -]?code|claude|codice|repo\w*|commit|github|voice operator|progetto|plugin)\b", re.I)
 
 
+# il destinatario detto all'inizio vince su tutto: «per Claude…», «per Gemini…», «per web…», «per il computer…»
+TO = re.compile(r"^(?:per|invia(?:lo)?\s+a|manda(?:lo)?\s+a|chiedi\s+a|for|send\s+(?:it\s+)?to|ask)\s+(?:il\s+|the\s+)?"
+                r"(claude(?:\s+code)?|cl(?:au|ou|o)d(?:\s*code)?|gemini|chat\s?gpt|web|browser|computer|pc)\b[\s,:.]*(.*)$", re.I | re.S)
+
+
+def addressed(text):
+    """("claude" | "gemini" | "chatgpt" | "web" | "computer", resto) se il destinatario è detto; altrimenti None."""
+    m = TO.match(text.strip())
+    if not m:
+        return None
+    who = m.group(1).lower().replace(" ", "")
+    who = "claude" if who.startswith("cl") else {"browser": "web", "pc": "computer"}.get(who, who)
+    return who, m.group(2).strip()
+
+
+def to_site(who, text):
+    """La frase al sito nominato: screenshot se lo chiede, la scheda già collegata se c'è, altrimenti la apre."""
+    site = "gemini" if who == "web" else who
+    if re.search(r"screenshot|schermata|foto dello schermo", text, re.I):
+        asked = re.search(r"\b(?:chiedi(?:gli)?|chiedendo(?:gli)?|domanda(?:gli)?|ask(?:ing)?(?: it| him)?)\b[\s:,]+(.+)", text, re.I)
+        return execute("shot_ask", site + "\n" + (asked.group(1) if asked else ""))
+    browser = next((b for b in web.BROWSERS if web.connected(b) and (who == "web" or site in web.site(b).lower())), None)
+    if browser:
+        web.send(text, browser)
+        return vc.tr()["r_ask"]
+    return execute("ask", site + "\n" + text)
+
+
 def for_claude(text):
+    named = addressed(text)
+    if named:
+        return named[0] == "claude"
     return bool(vc.cfg()["router"] and typer.PROJECTS.is_dir() and FOR_CLAUDE.search(text))
 
 
@@ -378,16 +417,65 @@ def ask_page(site, question):
     else:
         return vc.enqueue_speech(vc.tr()["r_notfound"].format(site), dedupe_s=0)
     time.sleep(3)                             # la pagina finisce di caricarsi (un caricamento spegnerebbe l'estensione)
+    if light():
+        web.send(question)
+    else:
+        vc.enqueue_speech(vc.tr()["r_noread"], dedupe_s=0)
+
+
+def light():
+    """Accende l'estensione sulla scheda davanti (scripts/connect.ps1): solo così la risposta viene letta."""
     script = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "connect.ps1"
     done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Here"],
                           capture_output=True, creationflags=0x08000000)
-    if done.returncode == 0 and web.front():
-        web.send(question)
+    if done.returncode:
+        print("connect.ps1:", done.stderr[-600:].decode("mbcs", "replace"), flush=True)
+    return done.returncode == 0 and bool(web.front())
+
+
+CAPTURE = """Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -Namespace VO -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+[void][VO.Dpi]::SetProcessDPIAware()
+$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $m = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
+[System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+[System.Windows.Forms.Clipboard]::SetImage($m)
+"""
+
+
+def shot_ask(site, question):
+    """Copia lo schermo negli appunti, apre il sito, incolla e chiede. Ogni tasto solo se il sito è davvero davanti."""
+    subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", CAPTURE], capture_output=True, timeout=20, creationflags=0x08000000)
+    launch(site_url(site))
+
+    def there():
+        return web.front() and site in vc.foreground_title().lower()
+
+    for _ in range(40):
+        time.sleep(0.5)
+        if there():
+            break
+    time.sleep(5)
+    if not there():
+        return vc.enqueue_speech(vc.tr()["r_notfound"].format(site), dedupe_s=0)
+    typer.press(0x11, 0x56)                   # incolla l'immagine
+    time.sleep(5)
+    if light() and there():
+        return web.send(question)             # l'estensione scrive, invia e legge la risposta
+    if there():                               # senza estensione la domanda parte lo stesso, ma resta a schermo
+        typer.write(question, delay=0.012)
+        time.sleep(1)
+        if there():
+            typer.press(0x0D)
+    vc.enqueue_speech(vc.tr()["r_noread"], dedupe_s=0)
 
 
 def execute(action, target):
     """Frase da dire se fatto ("" = fatto in silenzio), None se non è cosa che so fare."""
     t = vc.tr()
+    if action == "shot_ask":
+        site, question = target.split("\n", 1)
+        threading.Thread(target=shot_ask, args=(site, question or t["r_shot"]), daemon=True).start()
+        return t["r_open"].format(site)
     if action == "ask":
         site, question = target.split("\n", 1)
         launch(site_url(site))
@@ -460,6 +548,17 @@ def execute(action, target):
 
 def handle(text):
     """Il punto d'ingresso del ponte: None = non è un comando per il computer."""
+    named = addressed(text)
+    if named:
+        who, rest = named
+        if who == "claude" or not rest:
+            return None
+        if who != "computer":
+            try:
+                return to_site(who, rest)
+            except OSError:
+                return None
+        text = rest
     found = rules(text)
     if not vc.cfg()["router"]:                 # da spento fa una cosa sola: aprire un'IA nel browser, il primo passo delle istruzioni
         if not found or not (found[0] == "ask" or found[0] in ("open", "open_site") and found[1].lower() in ("gemini", "chatgpt", "claude")):

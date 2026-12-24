@@ -8,7 +8,7 @@ let listener;
 window.__voiceOperatorQuiet = 300;
 window.browser = {runtime: {
   onMessage: {addListener: f => listener = f},
-  sendMessage: async m => { document.getElementById("result").textContent = "REPLY=" + m.reply + "|TYPED=" + window.typed; }
+  sendMessage: async m => { if (m.reply) document.getElementById("result").textContent = "REPLY=" + m.reply + "|TYPED=" + window.typed; }
 }};
 // a fake chat: ignores Enter (so the button must be used), echoes the prompt, then streams the answer
 document.getElementById("go").onclick = () => {

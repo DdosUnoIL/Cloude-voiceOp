@@ -2,6 +2,13 @@
 
 What each version of Voice Operator improves. Newest first.
 
+## 1.7.1 — 2026-12-24
+- **Say who it is for at the start**: "for Claude", "for Gemini", "for ChatGPT", "for the web", "for the computer". Your choice wins over the local model.
+- **Screenshot to Gemini or ChatGPT**: "ask Gemini about a screenshot of my screen"; the answer is read aloud.
+- **AI pages are always read**: no button to press, also for questions typed by hand (browser add-on 0.3; reload the browser once).
+- Fixed an occasional connection error in the local web server.
+- New demo video with real screens.
+
 ## 1.7.0 — 2026-12-24
 - **One-file setup**: download `VoiceOperator-Setup.cmd`, double-click it. It gets the latest release and installs everything, Python included (even without `winget`).
 - **A small model on your PC sorts what you say** (Qwen3-VL-2B with llama.cpp, about 1.6 GB, NVIDIA GPU): computer commands run directly, light questions are answered locally, factual questions go to the web AI, work goes to Claude Code. The menu shows which model is used.

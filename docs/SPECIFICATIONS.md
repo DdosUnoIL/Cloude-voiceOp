@@ -74,7 +74,7 @@ A single process (`bridge.py`) handles audio input and output, so it knows when 
 - `typer.py` sends keystrokes only if the foreground window is VS Code on a known chat.
 - The history in `run` is stored in plain text.
 
-Web bridge: the server listens on 127.0.0.1:8765 only, requires the `X-Voice-Operator` header and the local Host, and sends no CORS headers, so web pages can neither read your sentences nor make the program speak. The add-on acts only on the connected tab. Chrome and Edge need Developer mode on.
+Web bridge: the server listens on 127.0.0.1:8765 only, requires the `X-Voice-Operator` header and the local Host, and sends no CORS headers, so web pages can neither read your sentences nor make the program speak. The add-on acts on the AI sites listed in its manifest (always on) and on tabs connected by hand. Chrome and Edge need Developer mode on.
 
 ## Local router (1.7)
 - `src/router.py`: fixed rules first (only they can type or click); otherwise the local model picks from a closed list of actions, or routes the sentence to itself, the web AI or Claude Code. In doubt: Claude Code.

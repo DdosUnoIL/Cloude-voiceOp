@@ -21,7 +21,7 @@ The first time, the program connects by itself (no AI involved): it loads the ad
 
 Know this before using it:
 - In Chrome and Edge it turns **Developer mode** on, which is required to load a local extension. In Firefox the add-on is temporary and is loaded again after each restart.
-- Your sentence goes to the AI site you are on, under that site's rules. The add-on talks only to the program on your PC (127.0.0.1), and only in the tab you connected (`Alt+Shift+O` turns it off).
+- Your sentence goes to the AI site you are on, under that site's rules. The add-on talks only to the program on your PC (127.0.0.1), on AI pages (there it is always on and reads the answers) and on tabs you connect with `Alt+Shift+O`.
 - Automatic installation works with browsers in **Italian or English**. A page is recognised from its title.
 - Tested on Windows with Firefox Developer Edition, Chrome 159 and Edge 159, on Gemini and ChatGPT.
 

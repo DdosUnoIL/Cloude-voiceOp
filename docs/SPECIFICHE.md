@@ -74,7 +74,7 @@ Un solo processo (`bridge.py`) gestisce ingresso e uscita audio, così sa quando
 - `typer.py` invia tasti solo se la finestra in primo piano è VS Code su una chat nota.
 - La cronologia in `run` è in chiaro.
 
-Ponte web: il server ascolta solo su 127.0.0.1:8765, richiede l'intestazione `X-Voice-Operator` e l'Host locale e non manda intestazioni CORS: una pagina web non può leggere le tue frasi né far parlare il programma. L'estensione agisce solo sulla scheda collegata. Chrome ed Edge richiedono la Modalità sviluppatore.
+Ponte web: il server ascolta solo su 127.0.0.1:8765, richiede l'intestazione `X-Voice-Operator` e l'Host locale e non manda intestazioni CORS: una pagina web non può leggere le tue frasi né far parlare il programma. L'estensione agisce sui siti di IA elencati nel manifest (sempre accesa) e sulle schede collegate a mano. Chrome ed Edge richiedono la Modalità sviluppatore.
 
 ## Smistamento locale (1.7)
 - `src/router.py`: prima le regole fisse (solo loro possono scrivere o cliccare); poi il modello locale sceglie da un elenco chiuso di azioni, oppure manda la frase a se stesso, all'IA sul web o a Claude Code. Nel dubbio: Claude Code.
