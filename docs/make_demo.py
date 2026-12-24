@@ -26,7 +26,7 @@ MODELS = pathlib.Path(os.environ["LOCALAPPDATA"]) / "VoiceOperator" / "models"
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="voiceop-demo-"))
 os.environ["VOICE_OPERATOR_HOME"] = str(TMP)
 (TMP / "run").mkdir()
-(TMP / "config.json").write_text(json.dumps({"language": "en", "welcome_message": ""}), encoding="utf-8")
+(TMP / "config.json").write_text(json.dumps({"language": "en", "welcome_message": "", "router": True}), encoding="utf-8")
 sys.path.insert(0, str(DOCS.parent / "src"))
 
 import monitor_gui as gui      # noqa: E402
@@ -39,24 +39,38 @@ SPOKEN = ("user", "hold")
 
 # (who, spoken text, text shown in the chat, caption); "scene" changes the left panel: (title, address or None, web site)
 SCRIPT = [
-    ("scene", ("Install — one double click", None, ""), None, "New: one-click installation"),
-    ("work", 2.6, "> Install.cmd\n● Python 3.11, packages, Whisper, voices\n● Microphone and audio output: found\n● Voice Operator is ready",
-     "It installs what is missing and tells you what it cannot do"),
-    ("scene", ("Claude Code — chat", None, ""), None, "Talk to Claude Code"),
-    ("user", "Operator, the login test is failing. Can you find out why?", None, "Say “Operator, …” and the sentence lands in your chat"),
-    ("work", 2.0, "● Reading tests/test_login.py\n● Reading src/auth.py", "Claude Code works as usual"),
+    ("scene", ("Install — one file", None, ""), None, "New: one-file setup"),
+    ("work", 3.2, "> VoiceOperator-Setup.cmd\n● Downloading the latest release\n● Python 3.11, packages, Whisper, voices, local model\n● Voice Operator is ready",
+     "Double click: it installs everything, Python included"),
+    ("scene", ("The local model decides", None, ""), None, "New: a small model on your PC sorts what you say"),
+    ("user", "Operator, do you prefer rain or sunshine?", None, "Small talk stays on your PC"),
+    ("work", 1.6, "● Local model: light question, I answer it", "No tokens spent"),
+    ("claude", "Sunshine. But a rainy evening is nice too.", None, "No tokens spent"),
+    ("scene", ("Notepad", None, "", "Notepad"), None, "New: computer commands"),
+    ("user", "Operator, open notepad.", None, "Open programs, sites, documents, windows"),
+    ("work", 1.6, "● Notepad opened", "Done on the PC, no AI needed for clear commands"),
+    ("user", "Operator, type: see you tomorrow at nine.", None, "Dictate into any program"),
+    ("work", 2.0, "See you tomorrow at nine.", "The window shows where your words go"),
+    ("user", "Operator, click File.", None, "Click buttons by name"),
+    ("work", 1.8, "● Clicked “File”\n● Delete, pay and permissions stay on the keyboard", "Risky actions are never done by voice"),
+    ("scene", ("Pictures — on your PC", None, ""), None, "New: it can look at pictures"),
+    ("user", "Operator, look at the screen.", None, "The image never leaves your computer"),
+    ("claude", "A code editor is open, with a terminal below running the tests.", None, "Described by the local model"),
+    ("scene", ("Claude Code — chat", None, ""), None, "Work goes to Claude Code"),
+    ("user", "Operator, the login test is failing. Can you find out why?", None, "Project questions go to your chat"),
+    ("work", 2.2, "● Reading tests/test_login.py\n● Reading src/auth.py", "Claude Code works as usual"),
     ("claude", "Found it. The token expiry check was wrong. I fixed it, and all twelve tests pass.", None, "…and answers out loud"),
-    ("scene", ("Gemini — Firefox", "gemini.google.com", "Gemini"), None, "New: web chats, no Claude Code needed"),
-    ("user", "Operator, what is the capital of Italy?", None, "Put an AI page in front and just speak"),
-    ("work", 2.4, "● Connecting this page (no AI involved)\n● Add-on installed and switched on", "The first time, it connects the browser by itself"),
-    ("claude", "The capital of Italy is Rome.", None, "The page's answer is read aloud"),
-    ("scene", ("ChatGPT — Chrome and Edge", "chatgpt.com", "ChatGPT"), None, "Firefox, Chrome and Edge"),
-    ("hold", "Operator, give me an idea for dinner.", None, "Thinking ON: take your time, pauses send nothing"),
+    ("scene", ("Gemini — in your browser", "gemini.google.com", "Gemini"), None, "Web chats: Firefox, Chrome and Edge"),
+    ("user", "Operator, open Gemini and ask for a mushroom risotto recipe.", None, "Open the page and ask in one sentence"),
+    ("work", 2.4, "● Opening Gemini\n● Page connected, question typed", "No Claude Code needed"),
+    ("claude", "Toast the rice, add stock a little at a time, and stir in the mushrooms.", None, "The answer is read aloud"),
+    ("scene", ("ChatGPT — take your time", "chatgpt.com", "ChatGPT"), None, "Thinking and Send"),
+    ("hold", "Operator, give me an idea for dinner.", None, "Thinking ON: pauses send nothing"),
     ("hold", "Something with tomatoes, and quick.", None, "Press Send when you are done"),
     ("send", 1.4, None, "Press Send when you are done"),
-    ("claude", "Try spaghetti with cherry tomatoes and basil. Fifteen minutes.", None, "It never talks over you"),
-    ("scene", ("Yours", None, ""), None, "Your own wake name, 10 languages"),
-    ("work", 3.0, "● Settings > Wake name: Operator, or any word\n● Italiano, English, Español, Français, Deutsch\n● Português, Русский, 中文, العربية, עברית\n● Speech recognition and voices run on your PC",
+    ("claude", "Try spaghetti with cherry tomatoes and basil. Fifteen minutes.", None, "Say your wake name to stop it"),
+    ("scene", ("Yours", None, ""), None, "Version 1.7.0"),
+    ("work", 3.4, "● Your own wake name, 10 languages\n● Italiano, English, Español, Français, Deutsch\n● Português, Русский, 中文, العربية, עברית\n● Speech, voices and the small model run on your PC",
      "github.com/DdosUnoIL/Cloude-voiceOp"),
 ]
 
@@ -66,7 +80,8 @@ vc.active_session = lambda: "demo"
 vc.sessions_load = lambda: {"demo": {"transcript": "", "cwd": "my-project"}}
 vc.session_title = lambda path: "Fix login test"
 vc.watcher_alive = lambda sid: True
-SCENE = {"title": "Claude Code — chat", "url": None, "site": ""}
+SCENE = {"title": "Claude Code — chat", "url": None, "site": "", "target": None}
+gui.router.dictation_target = lambda: SCENE["target"]
 gui.web.wants = lambda: bool(SCENE["site"])
 gui.web.site = lambda: SCENE["site"]
 gui.bridge_pid = lambda: os.getpid()
@@ -212,7 +227,8 @@ def main():
         track.append(audio)
         speech = len(audio) / SR - 0.6
         if who == "scene":
-            SCENE.update(zip(("title", "url", "site"), shown))
+            SCENE["target"] = None
+            SCENE.update(zip(("title", "url", "site", "target"), shown))
             chat.clear()
         elif who == "claude":
             say(who, shown)
