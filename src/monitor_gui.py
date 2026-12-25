@@ -66,7 +66,7 @@ def mix(c1, c2, t):
 
 
 # Misure scelte dall'operatore: piccola con la cronologia chiusa, grande quando è aperta.
-SIZES_DEFAULT = {"compact": (397, 312), "full": (1001, 807)}
+SIZES_DEFAULT = {"compact": (429, 314), "full": (1001, 811)}
 
 
 def fit_size(w, h, sw, sh):
@@ -251,6 +251,12 @@ class App:
         self.send_btn = tk.Label(hold_row, text=t["send"], font=(FONT, 9, "bold"), padx=8)
         self.send_btn.pack(side="left", padx=(4, 0))
         self.send_btn.bind("<Button-1>", lambda e: self.send_held())
+        self.to_tag = tk.Label(hold_row, font=(FONT, 9, "bold"), bg=CARD2, fg=TXT, padx=8)      # da che lingua a quale va «traduci»
+        self.to_tag.pack(side="left", padx=(4, 0))
+        self.show_target()
+        self.token_tag = tk.Label(root, font=(FONT, 8), bg=BG, fg=MUTED)
+        self.token_tag.grid(row=4, column=0, pady=(0, 4))
+        self.show_tokens()
         self.show_hold()
         root.bind("<Configure>", self.on_resize)
         self.greet = bool(vc.cfg().get("welcome_message"))   # saluto di benvenuto, una volta per apertura della finestra
@@ -294,8 +300,24 @@ class App:
             langs.add_radiobutton(label=x["name"], value=code, variable=self.lang_var, command=self.pick_language)
         m.add_cascade(label=t["name"], menu=langs)
         self.lang_index = m.index("end")
-        m.add_command(label=t["wake_label"] + "…", command=self.wake_window)
+        def show_names():                         # riletti a ogni apertura: tra parentesi il nome attuale
+            c = vc.cfg()
+            for i, (key, value) in enumerate((("wake_label", c["wake_name"]), ("your_name", c.get("user_name") or "—"))):
+                names.entryconfigure(i, label=f"{t[key]} ({value})…")
+
+        names = tk.Menu(m, postcommand=show_names, **dark)
+        names.add_command(command=self.wake_window)          # come chiami tu l'assistente
+        names.add_command(command=self.name_window)          # come chiama te
+        show_names()
+        m.add_cascade(label=t["names"], menu=names)
         m.add_command(label=t["follow_menu"] + "…", command=self.follow_window)
+        self.to_var = tk.StringVar(value=vc.cfg()["translate_to"])
+        targets = tk.Menu(m, **dark)      # la lingua in cui «traduci» porta ciò che scrivi tu
+        for code, x in LANGS.items():
+            if code != vc.cfg()["language"]:
+                targets.add_radiobutton(label=x["name"], value=code, variable=self.to_var,
+                                        command=self.pick_target)
+        m.add_cascade(label=t["translate"], menu=targets)
         self.router_var = tk.BooleanVar(value=vc.cfg()["router"])
         m.add_checkbutton(label=t["r_menu"], variable=self.router_var, command=self.pick_router)
         models = tk.Menu(m, **dark)      # tutti i modelli, con la spunta su quelli in uso
@@ -307,6 +329,11 @@ class App:
         for x in installed_whisper(vc.cfg()["whisper_model"]):
             models.add_radiobutton(label=f"Whisper {x}", value=x, variable=self.stt_var, command=self.pick_stt)
         models.add_separator()
+        head(t["engine"])                 # quale motore fa girare il modello sul PC
+        self.engine_var = tk.StringVar(value="strata" if router.strata() else "llama")
+        for key, label in router.engines():
+            models.add_radiobutton(label=label, value=key, variable=self.engine_var, command=self.pick_engine)
+        models.add_separator()
         head(t["r_model"])
         used = router.model_name()
         self.llm_var = tk.StringVar(value=used)
@@ -317,6 +344,15 @@ class App:
         for x in ("haiku", "sonnet", "opus"):
             models.add_radiobutton(label=f"Claude {x.title()}", value=x, variable=self.tm_var,
                                    command=lambda: vc.set_option("translate_model", self.tm_var.get()))
+        self.local_var = tk.BooleanVar(value=vc.cfg()["local_translate"])     # ciò che arriva nella tua lingua: sul PC
+        models.add_checkbutton(label=f"{router.model_name()} → {vc.cfg()['language'].upper()}", variable=self.local_var,
+                               command=lambda: vc.set_option("local_translate", self.local_var.get()))
+        self.ref_var = tk.StringVar(value=vc.cfg()["reference"])     # chi riceve ciò che il PC non fa da sé
+        models.add_separator()
+        models.add_command(label=t["ref_model"], state="disabled")
+        for key, label in (("claude", "Claude Code"), ("gemini", "Gemini (web)"), ("chatgpt", "ChatGPT (web)")):
+            models.add_radiobutton(label=label, value=key, variable=self.ref_var,
+                                   command=lambda: vc.set_option("reference", self.ref_var.get()))
         m.add_cascade(label=t["models"], menu=models)
         m.add_command(label=f"Voice Operator {vc.version()}", state="disabled")
         self.narr = tk.BooleanVar(value=self.read_narr())
@@ -327,6 +363,26 @@ class App:
         self.power_index = m.index("end")
         self.speed_win = None
         dark_title(self.root)
+
+    def show_tokens(self):
+        def short(n):
+            return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.1f}k" if n >= 1000 else str(n)
+        if not self.token_tag.winfo_exists():
+            return
+        def shown(n, kind):
+            tps = vc.speed(kind)
+            return short(n) + (f" ({tps:.0f} t/s)" if tps else "")
+        local, claude = vc.tokens()["local"], vc.claude_tokens()          # prima si legge: aggiorna anche la velocità
+        self.token_tag.config(text=self.t["tokens"].format(shown(local, "local"), shown(claude, "claude")))
+        self.root.after(5000, self.show_tokens)
+
+    def pick_target(self):
+        vc.set_option("translate_to", self.to_var.get())
+        self.show_target()
+
+    def show_target(self):
+        to = vc.cfg()["translate_to"]
+        self.to_tag.config(text=f"{vc.cfg()['language']}>{to if to in LANGS else 'he'}".upper())
 
     def pick_stt(self):
         """Il ponte carica il modello all'avvio: lo riavvio. Se manca lo scarica da sé (la prima volta ci mette)."""
@@ -367,7 +423,7 @@ class App:
         e.bind("<Escape>", lambda _: w.destroy())
 
     def name_window(self):
-        """Chiesto una volta: Invio salva, Esc o chiudere vuol dire senza nome."""
+        """Chiesto alla prima apertura e dal menu: Invio salva, Esc o chiudere lascia com'era."""
         w = tk.Toplevel(self.root, bg=CARD)
         w.title("Voice Operator")
         w.resizable(False, False)
@@ -377,16 +433,24 @@ class App:
         tk.Label(w, text=self.t["name_ask"], font=(FONT, 10, "bold"), fg=TXT, bg=CARD).pack(padx=20, pady=(16, 4))
         e = tk.Entry(w, font=(FONT, 13), width=20, justify="center", fg=TXT, bg=CARD2, insertbackground=TXT, bd=0)
         e.pack(padx=20, pady=(4, 16), ipady=6)
+        old = vc._user_cfg().get("user_name")
+        e.insert(0, old or "")
+        e.select_range(0, "end")
         e.focus_force()
 
         def save(_=None):
-            vc.set_option("user_name", e.get().strip()[:40])
-            self.greet = True
+            vc.set_user_name(e.get().strip()[:40])
+            self.greet = old is None              # il saluto subito solo la prima volta
+            w.destroy()
+
+        def keep(_=None):
+            if old is None:
+                vc.set_option("user_name", "")     # chiesto una volta sola
             w.destroy()
 
         e.bind("<Return>", save)
-        e.bind("<Escape>", save)
-        w.protocol("WM_DELETE_WINDOW", save)
+        e.bind("<Escape>", keep)
+        w.protocol("WM_DELETE_WINDOW", keep)
 
     def follow_window(self):
         """I canali seguiti, con la spunta: toglierla smette di seguire. Resta aperta finché non clicchi fuori (un menu si chiuderebbe)."""
@@ -565,6 +629,17 @@ class App:
         if code != vc.cfg()["language"] and not self.lang_proc:
             self.lang_proc = ctl("lang", code)
             self.menu.entryconfig(self.lang_index, state="disabled")
+
+    def pick_engine(self):
+        """Cambia motore: il ponte riparte (così l'altro si spegne e libera la memoria); finito, la finestra si ridisegna."""
+        key = self.engine_var.get()
+        if key == ("strata" if router.strata() else "llama") or self.lang_proc:
+            return
+        vc.set_option("local_engine", key)
+        if bridge_pid():
+            self.lang_proc = ctl("restart")
+        else:
+            self.rebuild()
 
     def rebuild(self):
         self.lang_proc = None

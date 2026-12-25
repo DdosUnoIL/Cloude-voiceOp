@@ -49,6 +49,8 @@ for said, answer in (("non aprire la calcolatrice", ("open_app", "calcolatrice")
                      ("formatta il disco", ("format_disk", "c")), ("come si apre paint", ("open_app", "paint"))):
     assert not router.trusted(said, *answer), said
 assert router.trusted("mi serve la calcolatrice", "open_app", "calcolatrice")
+assert router.trusted("apri il block notice in una pagina vuota", "new_page", "blocco note")     # nome trascritto male
+assert not router.trusted("apri il blocco degli appunti di ieri", "new_page", "calcolatrice")
 router.ask_model = lambda text: ("open_app", "calcolatrice")
 assert router.handle("mi serve la calcolatrice") and done == ["calc.exe"]
 assert not any(router.DANGER.search(n) for n, _ in router.start_menu()) and router.DANGER.search("Uninstall Foo")
@@ -86,7 +88,19 @@ assert ".exe" not in router.SAFE_FILES and ".bat" not in router.SAFE_FILES
 router.web.wants, router.web.needs_link = lambda: False, lambda: False
 router.destination = lambda text: "web"
 router.typer.PROJECTS = vc.HOME                                    # Claude Code c'è
-assert real_route("che ore sono a Tokyo") == "web" and not real_route("correggi il file") and not real_route("parola " * 31)
+assert real_route("che ore sono a Tokyo") is None             # riferimento Claude: resta a lui
+base_cfg = router.vc.cfg
+router.vc.cfg = lambda: {**base_cfg(), "reference": "gemini"}
+assert real_route("che ore sono a Tokyo") == "web"
+router.vc.cfg = base_cfg
+assert router.SENSITIVE.search("cancella la cartella") and router.SENSITIVE.search("fai il push") and not router.SENSITIVE.search("che tempo fa")
+assert router.HARD.search("spiegami la differenza") and router.HARD.search("programma uno script") and not router.HARD.search("ti piace il mare")
+assert router.CLAUDE_NAMED.search("questo fallo fare a Cloud") and not router.CLAUDE_NAMED.search("apri paint")
+vc.conv_append("claude", "Procedo?")
+assert vc.asked_recently()
+vc.conv_append("claude", "Fatto.")
+assert not vc.asked_recently()
+assert not real_route("correggi il file") and not real_route("parola " * 31)
 router.destination = lambda text: "chat"
 assert real_route("ti piace la pioggia") == "chat"
 router.destination = lambda text: None                             # modello assente: tutto a Claude Code
@@ -162,3 +176,10 @@ assert router.no_chat("ciao") == "web" and web_sent == ["ciao"]
 assert router.addressed("per l'operatore apri notepad") == ("operatore", "apri notepad")
 import time
 print("OK")
+
+# il motore non è obbligato allo schema: valori non ammessi = nessuna risposta
+import router as fresh, importlib
+fresh = importlib.reload(fresh)
+for said, want in (('{"to": "blu"}', None), ('ecco: {"to": "web"}', {"to": "web"}), ("web", None), (None, None)):
+    fresh.request = lambda *a, **k: said
+    assert fresh.chat("", [], "x", {"to": {"enum": ["web", "chat"]}}) == want, said

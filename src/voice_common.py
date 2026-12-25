@@ -4,9 +4,12 @@ Il codice vive nel plugin (CODE); modelli, configurazione e stato vivono in DATA
 così un aggiornamento non li cancella. DATA = %LOCALAPPDATA%\\VoiceOperator (o la variabile VOICE_OPERATOR_HOME).
 Tutto il riconoscimento e la sintesi vocale girano in locale: l'audio non esce dal PC.
 """
+import datetime
+import re
 import json
 import os
 import pathlib
+import time
 
 from lang import LANGS, norm
 
@@ -30,7 +33,7 @@ LIVE = RUN / "live.json"          # stato in tempo reale per la finestra Voice O
 DEFAULT_CFG = {
     "wake_name": "Claude",          # parola di attivazione, si cambia dal menu della finestra
     "follow_list": [],              # canali già seguiti: stanno nel menu «Segui canale»
-    "translate_model": "haiku",     # modello di Claude che traduce i canali
+    "translate_to": "he", "local_translate": True, "reference": "claude", "translate_model": "haiku",     # modello di Claude che traduce i canali
     "follow": [],                   # canali Telegram pubblici seguiti: i messaggi nuovi si leggono tradotti
     "router": False,                # comandi al computer (router.py): si accende dal menu della finestra
     "language": "it",               # "it" | "en": si cambia con `voice.ps1 lang <codice>` o dal menu della finestra
@@ -127,6 +130,15 @@ def set_option(key, value):
     (HOME / "config.json").write_text(json.dumps({**_user_cfg(), key: value}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def set_user_name(name):
+    """Il nome con cui l'assistente ti saluta; un saluto scritto a mano in precedenza lascia il posto a questo."""
+    user = {**_user_cfg(), "user_name": name}
+    if name:
+        user.pop("welcome_message", None)
+    HOME.mkdir(parents=True, exist_ok=True)
+    (HOME / "config.json").write_text(json.dumps(user, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def set_wake_name(name):
     set_option("wake_name", name)
 
@@ -215,6 +227,95 @@ def match_output(friendly):
 def is_headphones(name):
     n = (name or "").lower()
     return any(k in n for k in HEADPHONE_KEYS)
+
+
+# ---- contatore dei token di oggi: locali (il modello sul PC) e di Claude (quelli che dichiara lui) ----
+_read = {}          # trascrizione -> [byte già letti, {id messaggio: token}]
+
+
+def _today():
+    return time.strftime("%Y-%m-%d", time.gmtime())             # le trascrizioni datano in UTC
+
+
+def tokens():
+    try:
+        data = json.loads((RUN / "tokens.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    return data if data.get("day") == _today() else {"day": _today(), "local": 0, "claude": 0}
+
+
+def spent(usage):
+    """I token di una risposta di Claude; le riletture dalla cache non si contano."""
+    return sum(usage.get(k) or 0 for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens"))
+
+
+def add_tokens(kind, n, speed=None):
+    """speed: token al secondo dell'ultima risposta, se la conosco."""
+    data = tokens()
+    data[kind] += n
+    if speed:
+        data[kind + "_tps"] = speed
+    RUN.mkdir(parents=True, exist_ok=True)
+    (RUN / "tokens.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+STAMP = re.compile(rb'"timestamp":"([0-9T:.+-]+Z?)"')
+_speed = [("", 0)]                             # ultima velocità di Claude letta dalle chat: (quando, token al secondo)
+
+
+def _when(stamp):
+    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+
+
+def speed(kind):
+    """Token al secondo dell'ultima risposta; 0 se non ancora misurata. Per Claude conta anche l'attesa: è indicativa."""
+    return (kind == "claude" and _speed[0][1]) or tokens().get(kind + "_tps", 0)
+
+
+def claude_tokens():
+    """Traduzioni fatte da Claude più le risposte di oggi nelle chat agganciate alla voce (lette dalle loro trascrizioni)."""
+    today, total = _today(), tokens()["claude"]
+    for session in sessions_load().values():
+        path = session.get("transcript", "")
+        seen = _read.setdefault((today, path), [0, {}, None, {}])      # posizione, token per risposta, ora della riga prima, inizio risposta
+        try:
+            with open(path, "rb") as f:
+                f.seek(seen[0])
+                data = f.read()
+        except OSError:
+            continue
+        end = data.rfind(b"\n") + 1                             # la riga a metà si legge la prossima volta
+        seen[0] += end
+        for line in data[:end].splitlines():
+            before, stamp = seen[2], STAMP.search(line)
+            seen[2] = stamp[1].decode() if stamp else before
+            if b'"usage"' in line:
+                try:
+                    d = json.loads(line)
+                    if d["timestamp"].startswith(today):
+                        usage, mid = d["message"]["usage"], d["message"]["id"]
+                        seen[1][mid] = spent(usage)                                     # una riga per blocco: stesso id
+                        start = seen[3].setdefault(mid, before)
+                        took = start and _when(d["timestamp"]) - _when(start)
+                        if took and took > 1 and usage.get("output_tokens", 0) >= 50:   # risposte minime: misura senza senso
+                            _speed[0] = max(_speed[0], (d["timestamp"], usage["output_tokens"] / took))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    pass
+        total += sum(seen[1].values())
+    return total
+
+
+def asked_recently():
+    """True se l'ultima cosa che ho detto è una domanda di poco fa: la risposta va a chi l'ha fatta."""
+    try:
+        with open(CONV, "rb") as f:
+            f.seek(max(0, CONV.stat().st_size - 8000))
+            lines = f.read().decode("utf-8", errors="replace").splitlines()
+        last = next(d for d in map(json.loads, reversed(lines)) if d["kind"] == "claude")
+    except (OSError, ValueError, KeyError, StopIteration):
+        return False
+    return last["text"].rstrip().endswith("?") and time.time() - last["ts"] < 120
 
 
 def conv_append(kind, text):

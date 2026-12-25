@@ -29,6 +29,8 @@ Know this before using it:
 
 A small model on your PC (Qwen3-VL-2B, run by llama.cpp; about 1.6 GB, NVIDIA GPU) sorts what you say. Turn it on or off from the ☰ menu (**Computer commands**). Say your wake name first.
 
+If a larger model is already on your PC (Gemma 4 26B with llama.cpp) or [Strata](https://github.com/Niko1221/Strata) with Qwen4-35B, the program uses it: it understands a request in your own words and translates locally. Pick the engine in the ☰ menu → **Models**. The installer does not download them.
+
 | You say | What happens |
 |---|---|
 | "open notepad", "go to youtube", "switch to firefox", "scroll down", "new page" | done on the PC |

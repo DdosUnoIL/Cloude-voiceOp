@@ -42,6 +42,8 @@ switch ($Cmd) {
     'stop' {
         $p = Get-BridgePid
         if ($p) { taskkill /PID $p /T /F | Out-Null; Remove-Item (Join-Path $run 'bridge.pid') -ErrorAction SilentlyContinue; "Fermato (pid $p)" } else { 'Non era acceso' }
+        $strata = Join-Path $env:LOCALAPPDATA 'Strata\terminal\current\bin\strata.cmd'     # il motore Strata resta acceso da solo: libero la scheda video
+        if (Test-Path $strata) { cmd /c "`"$strata`" launch --stop >nul 2>&1" }
     }
     'restart' { if (Get-BridgePid) { Wait-User }; & $PSCommandPath stop; & $PSCommandPath start }
     'lang' {

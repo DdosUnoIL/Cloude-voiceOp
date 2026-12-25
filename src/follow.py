@@ -1,5 +1,6 @@
 """«Segui»: i messaggi nuovi di un canale Telegram pubblico, tradotti nella tua lingua e letti. Si legge la pagina pubblica
 t.me/s/<canale>: niente schermo, niente account, niente segnato come letto. Solo canali pubblici: gruppi e chat private no."""
+import contextvars
 import ctypes
 import difflib
 import functools
@@ -19,6 +20,7 @@ import time
 import urllib.request
 import wave
 
+from lang import LANGS
 import loopback
 import router
 import typer
@@ -38,11 +40,16 @@ FOLLOW = re.compile(r"^(?:segui|follow)\s+(?:(?:il\s+|the\s+)?(?:canale|channel)
 UNFOLLOW = re.compile(r"^(?:smetti di seguire|non seguire più|stop following|unfollow)\b(?:\s+(?:il\s+|the\s+)?(?:canale|channel))?[\s,:]*(.*?)[.!]?$", re.I)
 WRITE = re.compile(r"^(?:scrivi|write)\s+(?:nel|sul|in the|on the)\s+(?:canale|channel)\b[\s,:]*(.+)$", re.I | re.S)
 VIDEO = re.compile(r"^(?:traduci|traducimi|translate)\s+(?:il\s+|the\s+|l'ultimo\s+|questo\s+|this\s+)?video\b", re.I)
-STOP_VIDEO = re.compile(r"^(?:ferma|stop|basta)\s+(?:il\s+|the\s+)?video\b", re.I)
+STOP_VIDEO = re.compile(r"^(?:(?:ferma|stop|basta|interrompi|smetti di ascoltare)\s+(?:il\s+|the\s+)?video|smetti di ascoltare)\b", re.I)
 URL = re.compile(r"https?://[^\s\"'<>]+")
 POST = re.compile(r"^https?://t\.me/(?:s/)?([A-Za-z]\w{3,31})/(\d+)")
 CDN = re.compile(r"^https://[^/]+\.(?:telesco\.pe|telegram-cdn\.org|cdn-telegram\.org)/")
 FILE = re.compile(r'[A-Za-z]:\\[^"<>|?*\r\n]+?\.(?:mp4|mkv|mov|webm|avi)\b', re.I)      # «Copia come percorso»
+SELECTION = re.compile(r"^(?:tradu[cz]+\w*|traduce|translate)(?:\s+(?:il\s+|la\s+|the\s+|this\s+|questo\s+|questa\s+)?"
+                       r"(?:testo|messaggio|selezione|text|message|selection|it))?(?:[\s,]+(?:e\s+leggi(?:melo)?|and read it))?[.!]?$", re.I)
+# «ho copiato un testo, traducilo e leggimelo»: comunque lo dica, lo fa il programma e non va a nessuna IA
+COPIED = re.compile(r"^(?!.*\bvideo\b)(?=.*\b(?:tradu\w*|ebr\w+|arabo|inglese|russo))(?=.*\b(?:appunti|copiat[oa]|la copia|clipboard))", re.I | re.S)
+SEND = re.compile(r"^(?:in ?via|invialo|inviala|send(?: it)?)(?:\s+(?:il\s+|the\s+)?(?:messaggio|message))?[.!]?$", re.I)
 ELSEWHERE = re.compile(r"youtube|facebook|instagram|tiktok|twitter|social|link", re.I)
 LISTEN = re.compile(r"^(?:ascolta|ascoltare|listen to)\s+(?:il\s+|the\s+|questo\s+|this\s+)?video\b", re.I)
 LIVE_VIDEO = re.compile(r"^(?:prova (?:a|ad) )?(?:(?:avvia|fai partire|play)\b.{0,20}?\b(?:e|and)\s+)?(?:ascolta\w*|tradu\w+|listen to|translate)\b.*\b(?:tempo reale|diretta|real time|live)\b", re.I)
@@ -59,6 +66,11 @@ def during_video(run):
         finally:
             playing.remove(run)
     return wrapped
+
+
+def go(run, *args):
+    """Un thread che si porta dietro la regola della richiesta («non passarlo a Claude»)."""
+    threading.Thread(target=contextvars.copy_context().run, args=(run, *args), daemon=True).start()
 
 
 def following():
@@ -103,7 +115,7 @@ def command(text):
         return translate_video(found.group(0))
     if local_video(text) and FILE.fullmatch(text.strip('"')):      # solo il percorso, incollato nella casella
         halt.clear()
-        threading.Thread(target=synced_link, args=(local_video(text),), daemon=True).start()
+        go(synced_link, local_video(text))
         return ""
     if STOP_VIDEO.match(text) or playing and text.lower().strip(" .!") in ("ferma", "fermati", "stop", "basta"):
         halt.set()
@@ -115,16 +127,16 @@ def command(text):
         link = found or URL.search(copied)
         source = local_video(text) or local_video(copied) or link and link.group(0)
         if source and shutil.which("ffplay"):                # lo avvio io, al passo con la traduzione
-            threading.Thread(target=synced_link, args=(source,), daemon=True).start()
+            go(synced_link, source)
             return ""
         if not source and following() and shutil.which("ffplay"):      # nessun link: avvio l'ultimo video dei canali seguiti
-            threading.Thread(target=latest_video, args=(following()[::-1],), daemon=True).start()
+            go(latest_video, following()[::-1])
             return ""
-        threading.Thread(target=live_video, daemon=True).start()     # non scaricabile: lo avvii tu
+        go(live_video)     # non scaricabile: lo avvii tu
         return vc.tr()["r_listen"]
     if LISTEN.match(text):
         halt.clear()
-        threading.Thread(target=live_video, daemon=True).start()
+        go(live_video)
         return vc.tr()["r_listen"]
     if VIDEO.match(text):
         link = found or URL.search(clipboard())
@@ -132,11 +144,21 @@ def command(text):
             return translate_video(link.group(0))
         if following() and not ELSEWHERE.search(text):
             halt.clear()
-            threading.Thread(target=video, args=(following()[::-1],), daemon=True).start()     # dall'ultimo aggiunto
+            go(video, following()[::-1])     # dall'ultimo aggiunto
             return ""
         waiting = time.time() + 90
-        threading.Thread(target=wait_link, args=(clipboard(),), daemon=True).start()
+        go(wait_link, clipboard())
         return vc.tr()["r_copy_link"]
+    if COPIED.match(text):
+        go(read_copied)
+        return ""
+    if SELECTION.match(text):
+        go(translate_selection)
+        return ""
+    if SEND.match(text):
+        leave_own_window()
+        typer.press(0x0D)
+        return vc.tr()["r_sent"]
     m = LINK.match(text) or FOLLOW.match(text)
     if m:
         return follow(m.group(1))
@@ -157,7 +179,7 @@ def command(text):
         name, message = (channel(first), rest) if channel(first) else ((following() or [""])[-1], m.group(1))
         if not name or not message.strip():
             return vc.tr()["r_who"]
-        threading.Thread(target=write, args=(name, message.strip()), daemon=True).start()
+        go(write, name, message.strip())
         return ""
     return None
 
@@ -221,7 +243,7 @@ def last_video(page):
     return html.unescape(found[-1]) if found else None
 
 
-def clipboard():
+def clipboard(limit=2000):
     u, k = ctypes.windll.user32, ctypes.windll.kernel32
     u.GetClipboardData.restype = k.GlobalLock.restype = ctypes.c_void_p
     k.GlobalLock.argtypes = k.GlobalUnlock.argtypes = [ctypes.c_void_p]
@@ -233,11 +255,97 @@ def clipboard():
         if not pointer:
             return ""
         try:
-            return ctypes.wstring_at(pointer)[:2000]
+            return ctypes.wstring_at(pointer)[:limit]
         finally:
             k.GlobalUnlock(handle)
     finally:
         u.CloseClipboard()
+
+
+def leave_own_window():
+    """Se davanti c'è la mia finestra, torno a quella sotto: il testo selezionato è lì."""
+    if not vc.foreground_title().startswith("Voice Operator"):
+        return
+    u = ctypes.windll.user32
+    u.GetWindow.restype = u.GetForegroundWindow.restype = ctypes.c_void_p
+    u.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    u.IsWindowVisible.argtypes = u.IsIconic.argtypes = u.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+    u.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+    u.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    window, title = u.GetForegroundWindow(), ctypes.create_unicode_buffer(200)
+    while window := u.GetWindow(window, 2):                  # la successiva, sotto
+        u.GetWindowTextW(window, title, 200)
+        # niente barre e finestrelle sempre in primo piano (0x8) o di servizio (0x80)
+        if (u.IsWindowVisible(window) and not u.IsIconic(window) and title.value not in ("", "Program Manager")
+                and not title.value.startswith("Voice Operator") and not u.GetWindowLongW(window, -20) & 0x88):
+            typer.press(0xE8)                                # un tasto muto: dopo un mio tasto Windows lascia cambiare finestra (Alt aprirebbe il menu)
+            u.SetForegroundWindow(window)
+            time.sleep(0.3)
+            return
+
+
+def set_clipboard(text):
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    k.GlobalAlloc.restype = k.GlobalLock.restype = u.SetClipboardData.restype = ctypes.c_void_p
+    k.GlobalLock.argtypes = k.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    u.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+    data = ctypes.create_unicode_buffer(text)
+    handle = k.GlobalAlloc(2, ctypes.sizeof(data))                # GMEM_MOVEABLE: poi è di Windows
+    ctypes.memmove(k.GlobalLock(handle), data, ctypes.sizeof(data))
+    k.GlobalUnlock(handle)
+    if u.OpenClipboard(None):
+        try:
+            u.EmptyClipboard()
+            u.SetClipboardData(13, handle)
+        finally:
+            u.CloseClipboard()
+
+
+def copy_selection():
+    """Il testo selezionato nel programma in primo piano. Ctrl+Ins e non Ctrl+C: in un terminale Ctrl+C interrompe."""
+    set_clipboard("")
+    typer.press(0x11, 0x2D)
+    time.sleep(0.3)
+    return clipboard(8000).strip()                       # un post lungo di Facebook ci sta
+
+
+def translate_selection():
+    """«Traduci»: un testo straniero te lo leggo nella tua lingua; uno nella tua lo sostituisco con la lingua scelta nel menu."""
+    # ponytail: degli appunti rimetto solo il testo; immagini o file copiati prima si perdono
+    leave_own_window()
+    before = clipboard()
+    try:
+        text = copy_selection()
+        if not text and front_program() != "code.exe":      # niente selezionato: il testo appena scritto nella casella
+            typer.press(0x11, 0x41)
+            text = copy_selection()
+        if not text or len(text) >= 7900:                    # oltre sarebbe tagliato: meglio non tradurre a metà
+            return vc.enqueue_speech(vc.tr()["r_select"], dedupe_s=0)
+        to = vc.cfg()["translate_to"]
+        done = router.translate(text, other=to if to in LANGS else "he")
+        if not done:
+            return fail(router.why)
+        code, out = done
+        vc.conv_append("note", out)
+        if code == vc.cfg()["language"]:
+            return vc.enqueue_speech(out, dedupe_s=0)
+        set_clipboard(out)
+        typer.press(0x11, 0x56)                               # al posto della selezione
+        time.sleep(0.5)
+        vc.enqueue_speech(vc.tr()["r_translated"], dedupe_s=0)
+    finally:
+        set_clipboard(before)
+
+
+def read_copied():
+    text = clipboard(8000).strip()
+    if not text:
+        return vc.enqueue_speech(vc.tr()["r_select"], dedupe_s=0)
+    out = router.translate(text)                             # verso la tua lingua: il modello sul PC
+    if not out:
+        return fail(router.why)
+    vc.conv_append("note", out)
+    vc.enqueue_speech(out, dedupe_s=0)
 
 
 def wait_link(before):
@@ -259,7 +367,7 @@ def translate_video(url):
     said = vc.tr()["r_video"].rstrip(".。")
     vc.conv_append("note", f"{said} ({url})")                  # nella finestra il link intero, da copiare
     vc.enqueue_speech(f"{said}: {url.split('/')[2].removeprefix('www.')}", dedupe_s=0)    # a voce solo il sito
-    threading.Thread(target=video_link, args=(url,), daemon=True).start()
+    go(video_link, url)
     return ""
 
 
@@ -395,7 +503,7 @@ def live_video():
     ok, error = False, None
     try:
         with tempfile.TemporaryDirectory() as folder:
-            worker = threading.Thread(target=work, args=(folder,), daemon=True)
+            worker = threading.Thread(target=contextvars.copy_context().run, args=(work, folder,), daemon=True)
             worker.start()
             try:
                 ok = record(pieces.put)
@@ -500,7 +608,7 @@ def synced_link(url):
                 finally:
                     ready.put(None)
 
-            worker = threading.Thread(target=translate_ahead, daemon=True)
+            worker = threading.Thread(target=contextvars.copy_context().run, args=(translate_ahead,), daemon=True)
             worker.start()
             while ready.qsize() < 2 and worker.is_alive() and not halt.is_set():     # un po' di vantaggio prima di partire
                 time.sleep(0.2)

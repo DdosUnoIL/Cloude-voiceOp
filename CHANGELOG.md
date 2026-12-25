@@ -2,6 +2,16 @@
 
 What each version of Voice Operator improves. Newest first.
 
+## 1.10.0 — 2026-12-25
+- **It understands what you mean**: a model on your PC works out the request, however you phrase it, and removes stray words the speech recognition adds.
+- **"Don't pass it to Claude" is absolute**: that sentence never reaches Claude or any other AI, not even for translation.
+- **Faster local engine**: Strata (Qwen4-35B) is used when installed, with llama.cpp as fallback; choose it in the Models menu. llama.cpp also runs on CUDA. A sentence said while the engine loads now waits for it.
+- **Translate selected text**: "translate" reads a foreign selection in your language, or replaces your own text with the chosen language; "send" presses Enter. It also reads what you copied.
+- With hold mode on, a tap on Shift sends.
+- Today's tokens, local and Claude, with tokens per second.
+- "Names" menu: your wake name and your user name.
+- "Open a blank page" in Notepad; misheard program names are corrected.
+
 ## 1.9.0 — 2026-12-24
 - **Follow a channel**: new posts of public Telegram channels are translated into your language and read. Several channels at once; they wait while you are speaking or a video is being translated.
 - **Write in a channel**: say "write in the channel …": the text is translated into the channel's language and typed in Telegram. You press Enter.

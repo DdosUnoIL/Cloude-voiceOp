@@ -108,7 +108,8 @@ def write(text, delay=0.0):
 
 def press(*vks):
     """Preme insieme i tasti virtuali e li rilascia."""
-    _send([_key(v) for v in vks] + [_key(v, 0, KEYEVENTF_KEYUP) for v in reversed(vks)])
+    ext = {0x2D: 1}                       # Ins «vero», non quello del tastierino: senza, Ctrl+Ins non copia
+    _send([_key(v, 0, ext.get(v, 0)) for v in vks] + [_key(v, 0, KEYEVENTF_KEYUP | ext.get(v, 0)) for v in reversed(vks)])
 
 
 def type_into_focus(text):

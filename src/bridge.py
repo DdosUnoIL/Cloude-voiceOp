@@ -4,6 +4,7 @@ Un solo processo, perché il microfono va spento mentre Claude parla (niente eco
 Nessun ripiego silenzioso: se un modello o un dispositivo manca, esce con errore esplicito nel log.
 """
 import collections
+import ctypes
 import datetime
 import difflib
 import json
@@ -327,12 +328,18 @@ def deliver(text, woke_early=False):     # woke_early: «Claude» già riconosci
         log(f"SCARTATO (frase inventata dal riconoscimento): {text[:100]}")
         LIVE.update(heard=text, heard_ts=time.time(), outcome="discarded")
         return
+    parts = re.split(r"(?<=[.!?])\s+", text.strip())          # in coda a una frase vera Whisper ne inventa altre («Grazie a tutti»)
+    while len(parts) > 1 and phantom(parts[-1]):
+        parts.pop()
+    text = " ".join(parts)
     if echo_like(text):
         log(f"SCARTATO (eco della mia voce): {text[:100]}")
         LIVE.update(heard=text, heard_ts=time.time(), outcome="discarded")
         return
     rest, woke = strip_wake(text)
     if vc.HOLD.exists():               # «Rifletto»: niente tempo e niente «Claude», si raccoglie fino a «Invia»
+        if follow.SELECTION.match(rest.strip()) or follow.COPIED.match(rest.strip()) or not held and follow.SEND.match(rest.strip()):        # «traduci» è un comando: si esegue subito
+            return send(rest.strip(), True)
         if rest.strip():
             held.append(rest.strip())
             log(f"IN ATTESA ({len(held)}): {rest[:120]}")
@@ -378,7 +385,16 @@ def send(rest, woke, typed_by_hand=False):
     global window_until
     if woke:                           # la finestra si prolunga SOLO con la parola di attivazione (o dopo che Claude parla): il rumore di fondo non la tiene aperta
         window_until = time.time() + C["conversation_window_s"]
+    private, rest, meant = router.understand(rest)
+    router.LOCAL_ONLY.set(private)          # regola senza eccezioni: non va a Claude né a un'altra IA
+    woke = woke or private
     said = follow.command(rest) if woke else None
+    if said is None and meant and woke:     # detto con parole sue: il modello ha capito quale comando è
+        said = follow.command(meant)
+    if private and said is None:
+        found = router.rules(rest)
+        said = router.execute(*found) if found else router.answer_self(rest)
+        said = T["r_no_claude"] if said is None else said
     if said is not None:
         log(f"CANALE: {rest[:100]} -> {said}")
         vc.conv_append("user", rest)
@@ -452,6 +468,27 @@ def transcribe(pcm, strict=True):
     if dropped:
         log(f"SCARTATO (poco sicuro): {' | '.join(dropped)[:200]}")
     return " ".join(keep).strip()
+
+
+def watch_shift():
+    """Con «Rifletto» acceso un tocco di Maiusc vale «Invia». Solo un tocco breve e da solo: maiuscole e Maiusc+clic no."""
+    key = ctypes.windll.user32.GetAsyncKeyState
+    others = [vk for vk in range(1, 255) if vk not in (0x10, 0xA0, 0xA1)]      # tutto tranne i tre codici di Maiusc
+    since, alone = 0.0, False
+    while not stop_flag.is_set():
+        time.sleep(0.02)
+        if not vc.HOLD.exists():
+            since = 0.0
+            continue
+        used = any([key(vk) & 0x8001 for vk in others])      # lista: leggo tutti, così il «premuto da prima» si azzera
+        if key(0x10) & 0x8000:
+            if not since:
+                since, alone = time.time(), True
+            alone = alone and not used
+        elif since:
+            if alone and not used and time.time() - since < 0.5:
+                vc.SEND.touch()
+            since = 0.0
 
 
 def listen_loop():
@@ -609,6 +646,7 @@ if __name__ == "__main__":
             print(f"Già in esecuzione (pid {old})"); sys.exit(1)
     vc.PIDFILE.write_text(str(os.getpid()))
     threading.Thread(target=speaker_loop, daemon=True).start()
+    threading.Thread(target=watch_shift, daemon=True).start()
     try:
         web.serve()                    # estensione del browser (web/extension)
         if vc.cfg()["router"]:

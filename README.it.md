@@ -10,7 +10,7 @@ Riconoscimento (Whisper) e sintesi (Piper, Kokoro) girano sul tuo PC: **l'audio 
 ![Demo: si parla a Claude Code e si sente la risposta](docs/demo.gif)
 
 ▶ [Guardalo con l'audio](docs/demo.mp4). Demo sceneggiata (in inglese): registrazione vera di finestre vere (VS Code, Claude Code su un progetto usa e getta, Gemini, ChatGPT) con profili vuoti. Uno script passa le frasi al programma come testo e le pronuncia con voci sintetiche; nelle scene web scrive nella pagina al posto dell'estensione.
-
+
 ## Canali e video nella tua lingua (dalla 1.9)
 
 Di' «segui il canale ynetalerts» e ogni messaggio nuovo di quel canale Telegram pubblico arriva tradotto e letto. Copia il link di un video e di' «traduci in tempo reale»: il video va senza audio e senti la traduzione. La traduzione usa il tuo account di Claude Code.
@@ -32,6 +32,8 @@ Da sapere prima di usarlo:
 ## Comandi al computer e modello locale (dalla 1.7)
 
 Un piccolo modello sul tuo PC (Qwen3-VL-2B, eseguito da llama.cpp; circa 1,6 GB, GPU NVIDIA) smista quello che dici. Si accende e spegne dal menu ☰ (**Comandi al computer**). Di' prima il nome di attivazione.
+
+Se hai già sul PC un modello più grande (Gemma 4 26B con llama.cpp) o [Strata](https://github.com/Niko1221/Strata) con Qwen4-35B, il programma li usa: capisce la frase anche detta a parole tue e traduce in locale. Il motore si sceglie dal menu ☰ → **Modelli**. L'installazione non li scarica.
 
 | Cosa dici | Cosa succede |
 |---|---|
@@ -65,7 +67,7 @@ Schermata a un'IA sul web: «chiedi a Gemini con uno screenshot dello schermo ch
 
 La lingua decide riconoscimento, voce, parola di attivazione, narrazione, finestra e lingua in cui Claude ti parla. Il setup sceglie quella di Windows; si cambia dal menu della finestra, chiedendolo a Claude o con `voice.ps1 lang he`. Le voci mancanti si scaricano al primo cambio.
 
-La parola di attivazione è "Operatore" nella lingua scelta (Operator, Operador, Opérateur…) e cambia con lei; dal menu della finestra (Nome di attivazione) scegli la parola che vuoi. Le traduzioni diverse da italiano e inglese non sono state riviste da madrelingua: correzioni benvenute (`src/locales/`).
+La parola di attivazione è "Operatore" nella lingua scelta (Operator, Operador, Opérateur…) e cambia con lei; dal menu della finestra (Nomi → Nome di attivazione) scegli la parola che vuoi. Le traduzioni diverse da italiano e inglese non sono state riviste da madrelingua: correzioni benvenute (`src/locales/`).
 
 ## Requisiti
 
