@@ -77,6 +77,8 @@ def main():
         return
 
     # 2) narrazione, solo per la sessione agganciata
+    if voice_common.own_claude():
+        return
     if not sid or sid not in voice_common.sessions_load() or voice_common.active_session() != sid or not narration_on():
         return          # solo la chat attiva racconta cosa fa
     st = RUN / "status.json"

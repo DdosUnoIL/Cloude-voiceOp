@@ -87,10 +87,12 @@ def press(*vks):
 follow.typer.press = press
 follow.vc.enqueue_speech = lambda t, **k: spoken.append(t)
 follow.vc.conv_append = lambda *a: None
+follow.router.language_of = lambda text: "it"
 follow.router.translate = lambda text, other="": ("he", "שלום")
 follow.translate_selection()
 assert (0x11, 0x56) in keys and board[0] == "prima" and spoken[-1] == follow.vc.tr()["r_translated"]
-follow.router.translate = lambda text, other="": (follow.vc.cfg()["language"], "salve")
+follow.router.language_of = lambda text: "en"
+follow.router.translate = lambda text, other="": "salve"
 keys.clear()
 follow.translate_selection()
 assert (0x11, 0x56) not in keys and spoken[-1] == "salve"
@@ -119,10 +121,10 @@ seen = []
 follow.go(lambda: seen.append(fresh.LOCAL_ONLY.get() if follow.router is fresh else True))
 follow.time.sleep(0.2)
 assert seen == [True]
-fresh.ready = lambda: False                  # modello assente: se si nomina Claude, non esce
+fresh.ready = lambda **k: False                  # modello assente: se si nomina Claude, non esce
 assert fresh.understand("lascia stare cloud e dimmi l'ora")[0] and not fresh.understand("dimmi l'ora")[0]
 assert fresh.understand("NON PASSARLO A CLOUDE, traduci")[:2] == (True, "traduci")
-fresh.ready = lambda: True
+fresh.ready = lambda **k: True
 fresh.chat = lambda *a, **k: {"claude": "none", "do": "translate_selection", "request": "x"}
 assert fresh.solo_tolto("apri la calcolatrice", "ehm apri apri la calcolatrice grazie a tutti")
 assert not fresh.solo_tolto("chiudi la finestra", "non chiudere la finestra") and not fresh.solo_tolto("chiudi la finestra", "non chiudi la finestra")

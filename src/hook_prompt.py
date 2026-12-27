@@ -30,7 +30,7 @@ def watcher_alive(sid):
 try:
     data = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")
     sid = data.get("session_id")
-    if sid and bridge_on():
+    if sid and bridge_on() and not vc.own_claude():      # col Claude del programma le chat non si agganciano
         past = vc.recall(sid)                       # prima di aggiornare il registro: dopo risulterei io l'ultima
         notes = []
         if past:

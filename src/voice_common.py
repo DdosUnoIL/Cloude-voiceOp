@@ -9,6 +9,7 @@ import re
 import json
 import os
 import pathlib
+import shutil
 import time
 
 from lang import LANGS, norm
@@ -26,6 +27,7 @@ STATUS = RUN / "status.json"
 TYPED = RUN / "typed.txt"           # testo scritto o incollato nella finestra: il ponte lo invia
 CONV = RUN / "conversation.jsonl"  # cronologia completa (tu, Claude, scartate): la legge la finestra Voice Operator
 HOLD = RUN / "hold.flag"           # «Rifletto» acceso: le frasi si raccolgono e partono solo con «Invia»
+MUTE = RUN / "mute.flag"           # microfono spento dall'icona nella finestra
 SEND = RUN / "send.flag"           # «Invia» premuto nella finestra
 LIVE = RUN / "live.json"          # stato in tempo reale per la finestra Voice Operator
 
@@ -34,6 +36,9 @@ DEFAULT_CFG = {
     "wake_name": "Claude",          # parola di attivazione, si cambia dal menu della finestra
     "follow_list": [],              # canali già seguiti: stanno nel menu «Segui canale»
     "translate_to": "he", "local_translate": True, "reference": "claude", "translate_model": "haiku",     # modello di Claude che traduce i canali
+    "own_claude": True,             # il programma tiene il suo Claude in sottofondo (agent.py); False = si aggancia alle chat
+    "fixed_point": None,   # «Fisso»: il punto che hai cliccato; ogni richiesta viene scritta lì, salvo che tu dica diversamente
+    "agent_model": "sonnet",        # il suo modello; "agent_cwd" in config.json sceglie la cartella in cui lavora
     "follow": [],                   # canali Telegram pubblici seguiti: i messaggi nuovi si leggono tradotti
     "router": False,                # comandi al computer (router.py): si accende dal menu della finestra
     "language": "it",               # "it" | "en": si cambia con `voice.ps1 lang <codice>` o dal menu della finestra
@@ -130,6 +135,16 @@ def set_option(key, value):
     (HOME / "config.json").write_text(json.dumps({**_user_cfg(), key: value}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def own_claude():
+    """True se le frasi per Claude vanno al processo del programma e le chat restano fuori."""
+    return bool(cfg()["own_claude"] and shutil.which("claude"))
+
+
+def fixed_target():
+    """Il punto cliccato dove va ogni richiesta con «Fisso» acceso; None se è spento."""
+    return cfg()["fixed_point"]
+
+
 def set_user_name(name):
     """Il nome con cui l'assistente ti saluta; un saluto scritto a mano in precedenza lascia il posto a questo."""
     user = {**_user_cfg(), "user_name": name}
@@ -169,7 +184,7 @@ def pid_alive(pid):
         k.CloseHandle(h)
 
 
-def enqueue_speech(text, dedupe_s=90, preview=False, news=False):   # news: notizia di un canale, aspetta che tu abbia finito   # dedupe_s=0: parla sempre; preview: prova di voce, conta solo l'ultima
+def enqueue_speech(text, dedupe_s=90, preview=False, news=False, video=False, who=0):   # news: notizia di un canale, aspetta che tu abbia finito   # dedupe_s=0: parla sempre; preview: prova di voce, conta solo l'ultima
     """Accoda `text` alla voce. Lo stesso testo entro `dedupe_s` secondi parla UNA volta sola
     (aggancio Stop e comando `say` possono scattare entrambi per la stessa risposta)."""
     import hashlib
@@ -191,7 +206,7 @@ def enqueue_speech(text, dedupe_s=90, preview=False, news=False):   # news: noti
     if preview:
         for old in SPEAK_DIR.glob("*.preview.txt"):
             old.unlink(missing_ok=True)
-    tmp = SPEAK_DIR / f"{_t.time_ns()}{'.preview' if preview else '.news' if news else ''}.tmp"
+    tmp = SPEAK_DIR / f"{_t.time_ns()}{'.preview' if preview else '.news' if news else f'.v{who}.video' if video and who else '.video' if video else ''}.tmp"
     tmp.write_text(text, encoding="utf-8")
     tmp.rename(tmp.with_suffix(".txt"))
     return True
@@ -375,6 +390,15 @@ def get_choice():
     except (OSError, ValueError):
         pass
     return {"engine": "piper", "voice": cfg()["voice_model"]}
+
+
+def voice_for(who=0):
+    """La voce per la persona numero `who` di un video: la prima (e tutto il resto) quella scelta, le altre a turno."""
+    chosen = get_choice()
+    if not cfg().get("video_voices"):        # spenta di serie: in diretta la seconda persona arriva a metà e confonde
+        return chosen
+    others = sorted((x for x in list_voices()[::-1] if x["voice"] != chosen["voice"]), key=lambda x: "x_low" in x["voice"])
+    return chosen if who < 2 or not others else others[(who - 2) % len(others)]
 
 
 def set_choice(engine, voice):

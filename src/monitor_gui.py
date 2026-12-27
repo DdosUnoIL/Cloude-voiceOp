@@ -6,6 +6,7 @@ Legge run/live.json (scritto dal ponte ~5 volte al secondo) e disegna una SFERA 
 Solo libreria standard (tkinter). Ridimensionabile; posizione e misura si ricordano.
 Con --autostart accende anche il ponte se è spento. Chiudere la finestra NON spegne il ponte.
 """
+import ctypes
 import json
 import math
 import os
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import time
 import tkinter as tk
+from tkinter import filedialog
 from tkinter import font as tkfont
 
 import follow
@@ -168,6 +170,10 @@ class App:
         self.state.grid(row=1, column=1, sticky="we")
         self.win = tk.Label(head, text="", font=(FONT, 8), fg=MUTED, **small)
         self.win.grid(row=2, column=1, sticky="we")
+        self.mic_btn = tk.Label(head, font=("Segoe MDL2 Assets", 15), bg=CARD2, padx=8, pady=4, cursor="hand2")      # microfono acceso/spento
+        self.mic_btn.grid(row=0, column=2, rowspan=3, sticky="e")
+        self.mic_btn.bind("<Button-1>", lambda e: self.toggle_mic())
+        self.show_mic()
         # chat attiva (quella che riceve i messaggi vocali), sotto, su una riga sola
         chat = tk.Frame(head, bg=BG)
         chat.grid(row=3, column=0, columnspan=2, sticky="we", pady=(3, 0))
@@ -202,6 +208,10 @@ class App:
         go = tk.Label(row, text=t["send"], font=(FONT, 9, "bold"), fg="#3dff9a", bg="#16382a", padx=8, cursor="hand2")
         go.pack(side="left", fill="y", padx=(4, 0))
         go.bind("<Button-1>", lambda e: self.send_text())
+        self.go = go
+        self.blocked = False                 # non pronto o microfono spento: un cartello copre la scheda e non si invia
+        self.banner = tk.Label(card, font=(FONT, 15, "bold"), justify="center", bd=0, highlightthickness=3)
+        self.banner.bind("<Configure>", lambda e: self.banner.config(wraplength=max(100, e.width - 30)))
 
         # --- cronologia a «fumetti» (la più recente in alto) ---
         hf = tk.Frame(root, bg=BG)
@@ -254,8 +264,12 @@ class App:
         self.to_tag = tk.Label(hold_row, font=(FONT, 9, "bold"), bg=CARD2, fg=TXT, padx=8)      # da che lingua a quale va «traduci»
         self.to_tag.pack(side="left", padx=(4, 0))
         self.show_target()
-        self.token_tag = tk.Label(root, font=(FONT, 8), bg=BG, fg=MUTED)
-        self.token_tag.grid(row=4, column=0, pady=(0, 4))
+        self.fixed_btn = tk.Label(hold_row, font=(FONT, 9, "bold"), bg=CARD2, padx=8, cursor="hand2")      # «Fisso»: interruttore
+        self.fixed_btn.pack(side="left", padx=(4, 0))
+        self.fixed_btn.bind("<Button-1>", lambda e: self.toggle_fixed())
+        self.show_fixed()
+        self.token_tag = tk.Label(self.foot, font=(FONT, 8), bg=BG, fg=MUTED)
+        self.token_tag.pack(side="left")
         self.show_tokens()
         self.show_hold()
         root.bind("<Configure>", self.on_resize)
@@ -272,6 +286,7 @@ class App:
         self.n = 0
         self.lang_proc = None
         self.help, self.helped = None, False
+        self.busy_since = self.done_until = 0.0
         self.root.after(8000, self.check_chats)   # il tempo perché le chat già aperte si facciano sentire
         self.tick()
 
@@ -281,8 +296,10 @@ class App:
         dark = dict(tearoff=False, bg=CARD, fg=TXT, activebackground=CARD2, activeforeground=TXT, selectcolor=TXT,
                     disabledforeground=MUTED, activeborderwidth=0, bd=0, font=(FONT, 10))
         self.menu = m = tk.Menu(self.root, **dark)
-        opener = tk.Label(self.root, text="☰  " + t["settings"], font=(FONT, 9, "bold"), fg=MUTED, bg=BG, cursor="hand2")
-        opener.grid(row=2, column=0, sticky="e", padx=16, pady=(2, 8))
+        self.foot = tk.Frame(self.root, bg=BG)          # in fondo, centrati insieme: i token di oggi e le impostazioni
+        self.foot.grid(row=4, column=0, pady=(0, 6))
+        opener = tk.Label(self.foot, text="☰  " + t["settings"], font=(FONT, 8, "bold"), fg=TXT, bg=CARD2, padx=8, cursor="hand2")
+        opener.pack(side="right", padx=(10, 0))
         opener.bind("<Button-1>", lambda e: m.tk_popup(e.x_root, e.y_root))
         self.voices = vc.list_voices()
         cur = vc.get_choice()
@@ -313,11 +330,13 @@ class App:
         m.add_command(label=t["follow_menu"] + "…", command=self.follow_window)
         self.to_var = tk.StringVar(value=vc.cfg()["translate_to"])
         targets = tk.Menu(m, **dark)      # la lingua in cui «traduci» porta ciò che scrivi tu
+        targets.add_radiobutton(label=t["ask_lang"], value="", variable=self.to_var, command=self.pick_target)
         for code, x in LANGS.items():
             if code != vc.cfg()["language"]:
                 targets.add_radiobutton(label=x["name"], value=code, variable=self.to_var,
                                         command=self.pick_target)
         m.add_cascade(label=t["translate"], menu=targets)
+        m.add_command(label=t["fixed_folder"] + "…", command=self.pick_folder)
         self.router_var = tk.BooleanVar(value=vc.cfg()["router"])
         m.add_checkbutton(label=t["r_menu"], variable=self.router_var, command=self.pick_router)
         models = tk.Menu(m, **dark)      # tutti i modelli, con la spunta su quelli in uso
@@ -376,13 +395,51 @@ class App:
         self.token_tag.config(text=self.t["tokens"].format(shown(local, "local"), shown(claude, "claude")))
         self.root.after(5000, self.show_tokens)
 
+    picking = False
+
+    def toggle_fixed(self):
+        """Acceso: aspetto il tuo clic su una finestra o casella. Un altro tocco sul pulsante annulla o spegne."""
+        if self.picking or vc.fixed_target():
+            self.picking = False
+            vc.set_option("fixed_point", None)
+        else:
+            self.picking = True
+            vc.enqueue_speech(self.t["fixed_pick"], dedupe_s=0)
+            self.wait_click(False)
+        self.show_fixed()
+
+    def wait_click(self, ready, down=False):
+        """ready: il tasto del mouse è stato rilasciato dopo il clic sul pulsante. Il bersaglio si prende al rilascio."""
+        if not self.picking:
+            return
+        pressed = bool(ctypes.windll.user32.GetAsyncKeyState(0x01) & 0x8000)
+        if ready and down and not pressed:
+            point = router.pick_point()
+            if point:
+                self.picking = False
+                vc.set_option("fixed_point", point)
+                return self.show_fixed()
+        self.root.after(30, self.wait_click, ready or not pressed, ready and pressed)
+
+    def show_fixed(self):
+        point = vc.fixed_target()
+        name = point["title"].split(" - ")[-1] if point else ""
+        name = name if len(name) <= 9 else name[:8].rstrip() + "…"
+        text = self.t["fixed_click"] if self.picking else f"{self.t['fixed']} → {name}" if point else f"{self.t['fixed']} OFF"
+        self.fixed_btn.config(text=text, fg="#3dff9a" if point or self.picking else MUTED)
+
+    def pick_folder(self):
+        folder = filedialog.askdirectory(initialdir=vc.cfg().get("agent_cwd") or None, title=self.t["fixed_folder"])
+        if folder:
+            vc.set_option("agent_cwd", folder)
+
     def pick_target(self):
         vc.set_option("translate_to", self.to_var.get())
         self.show_target()
 
     def show_target(self):
         to = vc.cfg()["translate_to"]
-        self.to_tag.config(text=f"{vc.cfg()['language']}>{to if to in LANGS else 'he'}".upper())
+        self.to_tag.config(text=f"{vc.cfg()['language']}>{to if to in LANGS else '?'}".upper())
 
     def pick_stt(self):
         """Il ponte carica il modello all'avvio: lo riavvio. Se manca lo scarica da sé (la prima volta ci mette)."""
@@ -505,6 +562,40 @@ class App:
         self.speed_bar.bind("<KeyRelease>", lambda e: self.pick_speed())
         self.speed_bar.bind("<Double-Button-1>", lambda e: (self.speed_bar.set(0), self.pick_speed()))     # doppio clic: torna normale
 
+    def toggle_mic(self):
+        vc.RUN.mkdir(parents=True, exist_ok=True)
+        vc.MUTE.unlink() if vc.MUTE.exists() else vc.MUTE.touch()
+        self.show_mic()
+
+    def show_mic(self):
+        off = vc.MUTE.exists()           # E720 microfono, F781 microfono barrato
+        self.mic_btn.config(text="\uf781" if off else "\ue720", fg="#ffffff" if off else "#3dff9a", bg="#d7263d" if off else CARD2)
+
+    def show_ready(self, pid, fresh, state):
+        """Cartello grande e invii spenti finché non posso ascoltarti."""
+        t = self.t
+        if pid is None:
+            why = ("⛔", t["off"], t["off_hint"], "#ff5c6c", "#3a1218")
+        elif not fresh:
+            why = ("⚠", t["stuck"], t["stuck_hint"], "#ffc247", "#3a2a0c")
+        elif state in ("", "loading", "stopped"):
+            why = ("⏳", t["loading"], t["loading_hint"], "#ffc247", "#3a2a0c")
+        elif vc.MUTE.exists():
+            why = ("🔇", t["muted"], t["muted_hint"], "#ff5c6c", "#3a1218")
+        else:
+            why = None
+        self.blocked = why is not None
+        self.entry.config(state="disabled" if why else "normal", disabledbackground=CARD2)
+        self.go.config(fg="#3a4262" if why else "#3dff9a", bg=BG if why else "#16382a", cursor="arrow" if why else "hand2")
+        if why:
+            icon, title, hint, color, back = why
+            self.banner.config(text=f"{icon}  {title.upper()}\n{hint}\n{t['sends_off']}", fg=color, bg=back,
+                               highlightbackground=color, highlightcolor=color)
+            self.banner.place(x=0, y=0, relwidth=1, relheight=1)
+            self.banner.lift()
+        else:
+            self.banner.place_forget()
+
     def toggle_hold(self):
         vc.RUN.mkdir(parents=True, exist_ok=True)
         vc.HOLD.unlink() if vc.HOLD.exists() else vc.HOLD.touch()
@@ -513,7 +604,7 @@ class App:
     def send_text(self):
         """A ponte spento il testo resta nella casella: niente va perso."""
         text = self.entry.get().strip()
-        if not text or not bridge_pid():
+        if not text or self.blocked or not bridge_pid():
             return
         vc.RUN.mkdir(parents=True, exist_ok=True)
         tmp = vc.TYPED.with_suffix(".tmp")
@@ -522,17 +613,18 @@ class App:
         self.entry.delete(0, "end")
 
     def send_held(self):
-        if vc.HOLD.exists():                    # con OFF il tasto è spento
+        if vc.HOLD.exists() and not self.blocked:      # con OFF il tasto è spento
             vc.SEND.touch()
 
     def show_hold(self):
         on = vc.HOLD.exists()
         self.hold_btn.config(text=self.t["hold"] + (" ON" if on else " OFF"), fg="#ffc247" if on else MUTED)
+        on = on and not self.blocked
         self.send_btn.config(bg="#16382a" if on else BG, fg="#3dff9a" if on else "#3a4262", cursor="hand2" if on else "arrow")
 
     def linked_chat(self):
         """C'è almeno una chat che sta ascoltando?"""
-        return web.connected() or any(vc.watcher_alive(s) for s in vc.sessions_load())
+        return vc.own_claude() or web.connected() or any(vc.watcher_alive(s) for s in vc.sessions_load())      # col mio Claude non c'è niente da collegare
 
     def check_chats(self):
         """All'avvio e a ogni tuo messaggio: se nessuna chat ascolta, spiego come collegarne una."""
@@ -806,6 +898,10 @@ class App:
             self.show_chat(self.t["r_target"].format(app), self.color)
             self._chat_sid = None
             return
+        if vc.own_claude():
+            self.show_chat("Claude", self.color)
+            self._chat_sid = None
+            return
         sid = vc.active_session()
         reg = vc.sessions_load()
         if not sid or sid not in reg:
@@ -854,7 +950,10 @@ class App:
             if self.greet and st == "listening":
                 self.greet = False
                 vc.enqueue_speech(vc.cfg()["welcome_message"], dedupe_s=0)
-            if st == "loading":
+            if vc.MUTE.exists() and st not in ("loading", "speaking"):
+                self.set_state("off", t["muted"])
+                target = 0.0
+            elif st == "loading":
                 self.set_state("loading", t["loading"])
                 self.win.config(text=t["loading_hint"])
             elif st == "speaking" and not (d.get("in_speech") and d.get("valid")):     # se mi hai interrotto (in_speech+valido) parli TU: verde, non viola
@@ -883,18 +982,29 @@ class App:
                     self.win.config(text=t["checking_hint"])
                     target = float(d.get("level", 0.0)) * 0.6      # onda tenue già durante il controllo (prima restava piatta ~1-2 s)
             else:
-                self.set_state("idle", t["listening"])
+                busy = d.get("busy")
+                if busy:                      # sto lavorando: si deve vedere, e quando finisco pure
+                    self.busy_since = self.busy_since or time.time()
+                    self.set_state("think", t[f"busy_{busy}"].format(int(time.time() - self.busy_since)))
+                    self.speed = 0.3
+                else:
+                    if self.busy_since:
+                        self.busy_since, self.done_until = 0.0, time.time() + 5
+                    done = time.time() < self.done_until
+                    self.set_state("hear" if done else "idle", t["busy_done"] if done else t["listening"])
                 target = 0.0                  # nessun messaggio valido in corso: onda piatta
-            if st != "loading" and not (st == "speaking") and not (d.get("in_speech") and not d.get("valid")):
+            if st != "loading" and not vc.MUTE.exists() and not (st == "speaking") and not (d.get("in_speech") and not d.get("valid")):
                 left = d.get("window_until", 0) - time.time()
                 self.win.config(text=(t["window_open"].format(int(left)) if left > 0 else t["say_wake"]))
         self.target = target
+        self.show_ready(pid, fresh, (d or {}).get("state", ""))
+        self.show_mic()
         self.update_chat()
         self.show_hold()
         if self.help and self.help.winfo_exists() and self.linked_chat():   # collegata: le istruzioni non servono più
             self.help.destroy()
         d = d or {}                             # il file può essere illeggibile mentre il ponte lo riscrive
-        if pid and vc.HOLD.exists() and d.get("state") != "speaking":
+        if pid and not self.blocked and vc.HOLD.exists() and d.get("state") != "speaking":
             self.win.config(text=t["hold_hint"])
             if d.get("held"):                   # ciò che ho raccolto finora, sotto la sfera
                 self.last_text = f"{t['you']}: {d.get('heard', '')}"

@@ -41,6 +41,15 @@ foreach ($url in $files) {
     Assert-Ok "Download di $url"
     Move-Item "$out.part" $out
 }
+# impronta delle voci (28 MB): nei video distingue chi parla; il file si controlla prima di usarlo
+$voiceId = Join-Path $models 'speaker.onnx'
+if (-not (Test-Path $voiceId)) {
+    "Scarico il modello che distingue le voci"
+    curl.exe -fL --retry 3 -o "$voiceId.part" 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx'
+    Assert-Ok 'Download del modello delle voci'
+    if ((Get-FileHash "$voiceId.part" -Algorithm SHA256).Hash -ne '53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b') { throw 'speaker.onnx: checksum mismatch' }
+    Move-Item "$voiceId.part" $voiceId
+}
 
 # 4) configurazione (mai sovrascritta)
 $cfg = Join-Path $data 'config.json'

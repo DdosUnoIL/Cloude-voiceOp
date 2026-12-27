@@ -2,6 +2,14 @@
 
 What each version of Voice Operator improves. Newest first.
 
+## 1.11.0 — 2026-12-27
+- **Its own Claude**: requests for Claude go to a Claude process owned by the program, always on, with no chat to find.
+- **Fixed**: turn it on and click a window or a text box; from then on every request is typed there, followed by Enter.
+- **Clear when it cannot hear you**: a large card says if it is off, starting, not responding or muted, and sending is disabled.
+- A microphone button in the window turns listening on and off.
+- **Video translation**: cuts by whole sentences, stops when a video starts over, names the speakers as "Voice 1", "Voice 2" in the chat, and handles other alphabets better. Setup now downloads the speaker recognition model (28 MB).
+- "Translate" asks for the language when none is chosen.
+
 ## 1.10.0 — 2026-12-25
 - **It understands what you mean**: a model on your PC works out the request, however you phrase it, and removes stray words the speech recognition adds.
 - **"Don't pass it to Claude" is absolute**: that sentence never reaches Claude or any other AI, not even for translation.

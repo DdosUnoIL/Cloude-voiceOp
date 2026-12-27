@@ -23,6 +23,7 @@ import wave
 from lang import LANGS
 import loopback
 import router
+import speakers
 import typer
 import voice_common as vc
 
@@ -49,11 +50,16 @@ SELECTION = re.compile(r"^(?:tradu[cz]+\w*|traduce|translate)(?:\s+(?:il\s+|la\s
                        r"(?:testo|messaggio|selezione|text|message|selection|it))?(?:[\s,]+(?:e\s+leggi(?:melo)?|and read it))?[.!]?$", re.I)
 # «ho copiato un testo, traducilo e leggimelo»: comunque lo dica, lo fa il programma e non va a nessuna IA
 COPIED = re.compile(r"^(?!.*\bvideo\b)(?=.*\b(?:tradu\w*|ebr\w+|arabo|inglese|russo))(?=.*\b(?:appunti|copiat[oa]|la copia|clipboard))", re.I | re.S)
+NAMES = {"it": "italiano|italian", "he": "ebraico|hebrew", "en": "inglese|english", "es": "spagnolo|spanish", "fr": "francese|french",
+         "de": "tedesco|german", "pt": "portoghese|portuguese", "ru": "russo|russian", "zh": "cinese|chinese", "ar": "arabo|arabic"}
+LANGUAGE = re.compile(r"\b(?:" + "|".join(NAMES.values()) + r")\b", re.I)
+TO_LANG = re.compile(r"^(?:tradu\w*|translate)\b(?!.*\bvideo\b).*\b(?:in|to|into)\s+(?:" + "|".join(NAMES.values()) + r")\b(?:\s*[:,]\s*(?P<said>.{4,}))?", re.I | re.S)
+pending = {}                             # testo in attesa che tu dica la lingua
 SEND = re.compile(r"^(?:in ?via|invialo|inviala|send(?: it)?)(?:\s+(?:il\s+|the\s+)?(?:messaggio|message))?[.!]?$", re.I)
 ELSEWHERE = re.compile(r"youtube|facebook|instagram|tiktok|twitter|social|link", re.I)
 LISTEN = re.compile(r"^(?:ascolta|ascoltare|listen to)\s+(?:il\s+|the\s+|questo\s+|this\s+)?video\b", re.I)
 LIVE_VIDEO = re.compile(r"^(?:prova (?:a|ad) )?(?:(?:avvia|fai partire|play)\b.{0,20}?\b(?:e|and)\s+)?(?:ascolta\w*|tradu\w+|listen to|translate)\b.*\b(?:tempo reale|diretta|real time|live)\b", re.I)
-QUIET_S = 10            # silenzio che chiude l'ascolto del video
+QUIET_S = 7             # silenzio che chiude l'ascolto del video
 ALIASES = {"ynet": "ynetalerts", "inet": "ynetalerts"}     # come il riconoscimento vocale scrive i nomi
 
 
@@ -117,8 +123,11 @@ def command(text):
         halt.clear()
         go(synced_link, local_video(text))
         return ""
-    if STOP_VIDEO.match(text) or playing and text.lower().strip(" .!") in ("ferma", "fermati", "stop", "basta"):
+    queued = list(vc.SPEAK_DIR.glob("*.video.txt"))
+    if STOP_VIDEO.match(text) or (playing or queued) and text.lower().strip(" .!") in ("ferma", "fermati", "stop", "basta"):
         halt.set()
+        for piece in queued:                             # anche ciò che era ancora da leggere
+            piece.unlink(missing_ok=True)
         waiting = 0.0
         return ""
     if LIVE_VIDEO.match(text):
@@ -149,11 +158,18 @@ def command(text):
         waiting = time.time() + 90
         go(wait_link, clipboard())
         return vc.tr()["r_copy_link"]
-    if COPIED.match(text):
-        go(read_copied)
+    if answers(text):
+        go(translate_text, pending["text"], named_language(text), "clipboard" if pending["source"] == "selection" else pending["source"])
         return ""
-    if SELECTION.match(text):
-        go(translate_selection)
+    if COPIED.match(text):
+        go(read_copied, named_language(text))
+        return ""
+    wanted = TO_LANG.match(text)
+    if wanted and wanted["said"]:                        # «traduci in ebraico: …»
+        go(translate_text, wanted["said"], named_language(text), "spoken")
+        return ""
+    if wanted or SELECTION.match(text):
+        go(translate_selection, named_language(text))
         return ""
     if SEND.match(text):
         leave_own_window()
@@ -309,8 +325,19 @@ def copy_selection():
     return clipboard(8000).strip()                       # un post lungo di Facebook ci sta
 
 
-def translate_selection():
-    """«Traduci»: un testo straniero te lo leggo nella tua lingua; uno nella tua lo sostituisco con la lingua scelta nel menu."""
+def named_language(text):
+    """Il codice della lingua nominata nella frase («in ebraico», «inglese»), o None."""
+    found = LANGUAGE.search(text)
+    return found and next(code for code, words in NAMES.items() if re.fullmatch(words, found.group(0), re.I))
+
+
+def answers(text):
+    """True se è la risposta a «In che lingua?»: poche parole con il nome di una lingua, entro un minuto."""
+    return bool(pending and time.time() - pending["at"] < 60 and len(text.split()) <= 5 and named_language(text))
+
+
+def translate_selection(named=None):
+    """«Traduci» sul testo selezionato (o, se non c'è niente, su quello negli appunti)."""
     # ponytail: degli appunti rimetto solo il testo; immagini o file copiati prima si perdono
     leave_own_window()
     before = clipboard()
@@ -319,33 +346,49 @@ def translate_selection():
         if not text and front_program() != "code.exe":      # niente selezionato: il testo appena scritto nella casella
             typer.press(0x11, 0x41)
             text = copy_selection()
-        if not text or len(text) >= 7900:                    # oltre sarebbe tagliato: meglio non tradurre a metà
-            return vc.enqueue_speech(vc.tr()["r_select"], dedupe_s=0)
-        to = vc.cfg()["translate_to"]
-        done = router.translate(text, other=to if to in LANGS else "he")
-        if not done:
-            return fail(router.why)
-        code, out = done
-        vc.conv_append("note", out)
-        if code == vc.cfg()["language"]:
-            return vc.enqueue_speech(out, dedupe_s=0)
-        set_clipboard(out)
-        typer.press(0x11, 0x56)                               # al posto della selezione
-        time.sleep(0.5)
-        vc.enqueue_speech(vc.tr()["r_translated"], dedupe_s=0)
     finally:
         set_clipboard(before)
-
-
-def read_copied():
-    text = clipboard(8000).strip()
     if not text:
+        return translate_text(before.strip(), named, "clipboard")
+    translate_text(text, named, "selection")
+
+
+def read_copied(named=None):
+    translate_text(clipboard(8000).strip(), named, "clipboard")
+
+
+def translate_text(text, named, source):
+    """Testo straniero: nella tua lingua (o in quella nominata). Testo già nella tua: nella lingua nominata, altrimenti in quella
+    del menu; se il menu non ne ha una, la chiedo. `source`: da dove viene ("selection", "clipboard", "spoken")."""
+    pending.clear()
+    if not text or len(text) >= 7900:                    # oltre sarebbe tagliato: meglio non tradurre a metà
         return vc.enqueue_speech(vc.tr()["r_select"], dedupe_s=0)
-    out = router.translate(text)                             # verso la tua lingua: il modello sul PC
+    mine = vc.cfg()["language"]
+    written = router.language_of(text)
+    to = named or (mine if written != mine else vc.cfg()["translate_to"])
+    if to not in LANGS or to == written == mine:
+        pending.update(text=text, source=source, at=time.time())
+        return vc.enqueue_speech(vc.tr()["r_which_lang"], dedupe_s=0)
+    if to == mine:
+        out = router.translate(text)                     # verso la tua lingua: il modello sul PC
+    elif written == mine:
+        done = router.translate(text, other=to)
+        out = done and done[1]
+    else:
+        out = router.translate_here(text, to)
     if not out:
         return fail(router.why)
     vc.conv_append("note", out)
-    vc.enqueue_speech(out, dedupe_s=0)
+    if to == mine:
+        return vc.enqueue_speech(out, dedupe_s=0)
+    before = clipboard()
+    set_clipboard(out)
+    if source != "selection":                            # resta negli appunti, da incollare dove vuoi
+        return vc.enqueue_speech(vc.tr()["r_in_clipboard"], dedupe_s=0)
+    typer.press(0x11, 0x56)                              # al posto della selezione
+    time.sleep(0.5)
+    vc.enqueue_speech(vc.tr()["r_translated"], dedupe_s=0)
+    set_clipboard(before)
 
 
 def wait_link(before):
@@ -416,7 +459,7 @@ def speak_clip(clip, name):
         out = router.translate(heard)
         if out and not halt.is_set():
             vc.conv_append("note", f"{name} (video): {out}")
-            vc.enqueue_speech(out, dedupe_s=0)
+            vc.enqueue_speech(out, dedupe_s=0, video=True)
             said = True
         elif not out:
             why = router.why
@@ -444,6 +487,18 @@ def louder(block):
     return (a * min(30.0, 20000 / peak) if peak else a).astype(np.int16).tobytes()
 
 
+def split_at_pause(pcm):
+    """(fino al punto più quieto degli ultimi 3 secondi, il resto): tagliando lì la frase non si spezza a metà parola."""
+    import numpy as np
+    a = np.abs(np.frombuffer(pcm, np.int16).astype(np.int32))
+    step = loopback.RATE // 5
+    ends = range(max(step, len(a) - 3 * loopback.RATE), len(a) - step, step // 2)
+    if not ends:
+        return pcm, b""
+    at = (min(ends, key=lambda i: a[i:i + step].mean()) + step // 2) * 2
+    return pcm[:at], pcm[at:]
+
+
 def record(piece, wait_s=90, max_s=3600):
     """Ascolta ciò che il PC suona, tranne la mia voce, e passa a `piece` pezzi di 4-8 secondi tagliati sulle pause.
     Finisce dopo QUIET_S secondi di silenzio. False se non ha sentito niente."""
@@ -461,9 +516,13 @@ def record(piece, wait_s=90, max_s=3600):
             if loud <= cut:
                 if now - cut > 1:                       # niente di nuovo: tengo solo l'ultimo secondo
                     got, cut = got[-100:], now - 1
-            elif now - cut > 8 or now - cut > 4 and now - loud > 0.3:
+            elif now - cut > 4 and now - loud > 0.3:
                 piece(louder(b"".join(got)))
                 got, cut = [], now
+            elif now - cut > 8:                                  # nessun silenzio vero: taglio nel punto più quieto
+                head, rest = split_at_pause(b"".join(got))
+                piece(louder(head))
+                got, cut = [rest], now - len(rest) / 2 / loopback.RATE
             if now - (loud or start) > (QUIET_S if loud else wait_s):
                 break
     if loud > cut and not halt.is_set():
@@ -477,26 +536,101 @@ def save_wave(path, block):
         w.writeframes(block)
 
 
+def period(words, seconds):
+    """Quante parole fanno un periodo finito. L'ultima non fa testo: Whisper mette il punto anche dove ho tagliato io,
+    quindi un punto vale solo se dopo si è sentito altro. 0 = aspetto il resto; None = troppo lungo, si traduce tutto."""
+    for marks, after in ((".?!\u2026", 0), (",;", 9)):
+        if seconds > after:
+            for i in range(len(words) - 2, -1, -1):
+                if words[i].word.strip().endswith(tuple(marks)):
+                    return i + 1
+    return 0 if seconds < 15 else None
+
+
+def repeated(heard, before):
+    """True se le parole appena sentite c'erano già: un video che ricomincia da capo. `before` = parole sentite fin qui."""
+    words = re.findall(r"\w+", heard.lower())
+    if len(words) < 5:                  # poche parole si ripetono anche parlando
+        return False
+    blocks = difflib.SequenceMatcher(None, before, words, autojunk=False).get_matching_blocks()
+    return sum(b.size for b in blocks if b.size >= 3) >= 0.7 * len(words)
+
+
+def restart(words, before):
+    """(da quale parola il video sembra ricominciato o None, se è certo). Per i reel, che girano da soli: la fine e il nuovo
+    inizio arrivano nello stesso pezzo, che nel suo insieme sembra nuovo. Certo solo con 12 parole uguali all'inizio: un
+    ritornello comincia allo stesso modo ma poi continua diverso, quindi finché sono meno si aspetta il seguito."""
+    if len(before) < 20:            # troppo presto: le prime parole sono ancora quelle appena dette
+        return None, False
+    now = ["".join(re.findall(r"\w+", w.word.lower())) for w in words]
+    best, at, sure = 0.75, None, False      # a lettere, non a parole: al secondo giro Whisper scrive qualcosa di diverso
+    for i in range(len(now) - 4):
+        heard = now[i:i + 12]
+        for skip in range(5):       # il nuovo giro può aver perso le primissime parole
+            score = difflib.SequenceMatcher(None, " ".join(before[skip:skip + len(heard)]), " ".join(heard), autojunk=False).ratio()
+            if score > best:
+                best, at, sure = score, max(0, i - skip), len(heard) == 12
+    return at, sure
+
+
 @during_video
 def live_video():
     """Diretta di un video che avvii tu: mentre suona, i pezzi si traducono e si leggono con qualche secondo di ritardo."""
+    if sum(x.__name__ == "live_video" for x in playing) > 1:      # sto già ascoltando: due ascolti direbbero tutto doppio
+        return
     pieces, said, why = queue.Queue(), [], ["why_speech"]
+    before, again, looped = [], [0], []
+    voices = speakers.Voices()
 
     def work(folder):
-        while (item := pieces.get()) is not None:
-            if halt.is_set():
+        kept, item = b"", b""                       # kept: l'audio del periodo ancora a metà, da riascoltare col seguito
+        while item is not None:
+            item = pieces.get()                     # None = video finito: si traduce anche ciò che è rimasto
+            audio = kept + (item or b"")
+            if halt.is_set() or not audio:
                 continue
             clip = pathlib.Path(folder, "piece.wav")
             try:
-                save_wave(clip, item)
-                speech, _ = whisper.transcribe(str(clip), vad_filter=True)
-                heard = " ".join(s.text.strip() for s in speech)
-                out = heard and router.translate(heard)
-                if out and not halt.is_set():
-                    vc.enqueue_speech(out, dedupe_s=0)          # la finestra la mostra quando la leggo
-                    said.append(1)
-                elif heard:
-                    why[0] = router.why
+                kept = b""
+                save_wave(clip, audio)
+                speech, _ = whisper.transcribe(str(clip), vad_filter=True, word_timestamps=True)
+                words = [w for s in speech for w in s.words]
+                again_at, again_sure = restart(words, before)
+                if again_sure:                      # dico solo ciò che viene prima del nuovo inizio, poi smetto
+                    words = words[:again_at]
+                cut = None if item is None or again_sure else period(words, len(audio) / 2 / loopback.RATE)
+                if again_at is not None and not again_sure and item is not None:
+                    cut = again_at                  # sospetto: tengo da lì e decido quando ho sentito il seguito
+                if cut == 0:
+                    kept = audio if words else b""
+                    continue
+                if cut:
+                    kept = audio[int(words[cut - 1].end * loopback.RATE) * 2:]
+                    words = words[:cut]
+                heard = "".join(w.word for w in words).strip()
+                if repeated(heard, before):
+                    again[0] += 1
+                    if again[0] > 1:        # due pezzi di fila già sentiti: è ricominciato, smetto di ascoltare
+                        log("DIRETTA: il video si ripete, mi fermo")
+                        looped.append(1)
+                        halt.set()
+                    continue
+                again[0] = 0
+                before.extend(re.findall(r"\w+", heard.lower()))
+                for n, part in voices.turns(audio, loopback.RATE, words) if heard else []:
+                    out = router.translate(part)
+                    if out and not halt.is_set():
+                        person = n + 1 if voices.sums or speakers.model() else 0      # numerata dalla prima frase, non da metà video
+                        label = f"{vc.tr()['speaker'].format(person)} · " if person else ""
+                        vc.conv_append("note", label + part)        # l'originale: solo scritto, in giallo
+                        vc.enqueue_speech(out, dedupe_s=0, video=True, who=person)      # la finestra la mostra quando la leggo
+                        said.append(1)
+                    else:
+                        why[0] = router.why
+                if again_sure:
+                    log("DIRETTA: il video si ripete, mi fermo")
+                    looped.append(1)
+                    halt.set()
             except Exception as e:  # noqa: BLE001 — un pezzo perso non ferma la diretta
                 log(f"DIRETTA {e!r}")
 
@@ -514,6 +648,8 @@ def live_video():
         error = e
     if not halt.is_set() and not (ok and said):
         fail("why_error" if error else why[0] if ok else "why_silence", error)
+    elif said and (looped or not halt.is_set()):      # in coda alle traduzioni; se l'hai fermato tu non lo ripeto
+        vc.enqueue_speech(vc.tr()["r_video_done"], dedupe_s=0, video=True)
 
 
 def download(url, folder, pattern):

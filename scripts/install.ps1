@@ -77,7 +77,7 @@ if (-not $Check -and -not $problems.Count) {
 
 # check the result
 if (Test-Path $py) {
-    & $py -c 'import faster_whisper, piper, kokoro_onnx, sounddevice, pysilero_vad' 2>&1 | ForEach-Object { "$_" } | Add-Content $log
+    & $py -c 'import faster_whisper, piper, kokoro_onnx, sounddevice, pysilero_vad, sherpa_onnx' 2>&1 | ForEach-Object { "$_" } | Add-Content $log
     if ($LASTEXITCODE -ne 0) { Add-Problem (T 'Pacchetti incompleti: rilancia Install.cmd con la rete attiva.' 'Incomplete packages: run Install.cmd again while online.') }
     else {
         foreach ($d in @(@('input', (T 'Nessun microfono: collegane uno e controlla in Impostazioni > Privacy > Microfono.' 'No microphone: plug one in and check Settings > Privacy > Microphone.')),

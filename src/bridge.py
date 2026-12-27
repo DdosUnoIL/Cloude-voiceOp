@@ -4,6 +4,7 @@ Un solo processo, perché il microfono va spento mentre Claude parla (niente eco
 Nessun ripiego silenzioso: se un modello o un dispositivo manca, esce con errore esplicito nel log.
 """
 import collections
+import concurrent.futures
 import ctypes
 import datetime
 import difflib
@@ -16,6 +17,7 @@ import time
 
 import lang
 import voice_common as vc
+import agent  # noqa: E402
 import follow  # noqa: E402
 import router
 import web
@@ -68,6 +70,7 @@ def write_live(state=None):
     LIVE["pid"] = os.getpid()
     LIVE["window_until"] = window_until
     LIVE["barge_in"] = barge_active
+    LIVE["busy"] = "video" if follow.playing else "claude" if agent.busy() else "think" if LIVE.get("thinking") else ""
     if state:
         LIVE["state"] = state
     tmp = vc.LIVE.with_suffix(".tmp")
@@ -142,6 +145,8 @@ def synth(text, ch):
     """Genera (audio int16, frequenza) a pezzi, una frase alla volta, con la voce scelta nel menu."""
     eng = get_engine(ch)
     speed = float(vc.cfg()["voice_speed"])          # riletta a ogni frase: il cursore della finestra vale subito
+    if follow.playing and any(vc.SPEAK_DIR.glob("*.txt")):      # video: sono rimasto indietro, parlo più svelto
+        speed *= 0.7
     if ch["engine"] == "piper":
         for chunk in eng.synthesize(text, SynthesisConfig(length_scale=speed)):
             yield chunk.audio_int16_array, chunk.sample_rate
@@ -218,7 +223,7 @@ def play(arr, srate, out_idx):
                 stop_play.set()
 
 
-def say(text):
+def say(text, who=0):          # who: la persona del video che sto doppiando (0 = sono io)
     global window_until, barge_active, out_name
     out_idx, out_name = resolve_output()
     b = C["barge_in"]
@@ -227,7 +232,7 @@ def say(text):
     spk_mode = bool(C.get("speaker_barge", True))      # anche con la cuffia: interrompo solo se sento «Claude» (voci di fondo/TV non fermano più la voce)
     barge_active = (b is True) or (b == "auto" and (head or spk_mode))
     LIVE["output"] = out_name
-    vc.conv_append("claude", text)
+    vc.conv_append("claude", f"{T['speaker'].format(who)}: {text}" if who else text)
     recent_spoken.append((time.time(), norm(text)))
     log(f"Uscita: {out_name} (interruzione {'attiva' if barge_active else 'spenta'})")
     speaking.set()
@@ -235,7 +240,7 @@ def say(text):
         def pieces():                                           # voce e velocità si rileggono a ogni pezzo di frase
             last = None
             for part in lang.segments(text):
-                ch = vc.get_choice()
+                ch = vc.voice_for(who)
                 now = (ch["engine"], ch["voice"], vc.cfg()["voice_speed"])
                 if now != last:
                     log(f"Voce: {now[0]} / {now[1]} / durata x{now[2]}")
@@ -277,12 +282,14 @@ def wait_for_user(limit=90.0, strict=False):
 
 def speaker_loop():
     while not stop_flag.is_set():
-        files = sorted(p for p in vc.SPEAK_DIR.glob("*.txt"))
+        # una alla volta, e le risposte a ciò che dici passano davanti alla traduzione del video in coda
+        files = sorted(vc.SPEAK_DIR.glob("*.txt"), key=lambda p: (p.name.endswith(".video.txt"), p.name))[:1]
         for p in files:
             try:
                 text = p.read_text(encoding="utf-8").strip()
-            finally:
                 p.unlink(missing_ok=True)
+            except OSError:                        # tolta nel frattempo («ferma il video»)
+                continue
             if text:
                 wait_for_user(300.0, True) if p.name.endswith(".news.txt") else wait_for_user()
                 log(f"PARLA: {text[:160]}")
@@ -291,12 +298,14 @@ def speaker_loop():
                 talking.set()
                 set_status("speaking")
                 try:
-                    say(text)
+                    person = re.search(r"\.v(\d+)\.video\.txt$", p.name)
+                    say(text, int(person.group(1)) if person else 0)
                 finally:
                     talking.clear()
                 if interrupt.is_set():            # presa di parola: scarta il resto di ciò che stava per dire
                     for q in vc.SPEAK_DIR.glob("*.txt"):
-                        q.unlink(missing_ok=True)
+                        if not q.name.endswith(".video.txt"):      # la traduzione del video continua: la ferma solo «ferma il video»
+                            q.unlink(missing_ok=True)
                     log("INTERROTTO dall'operatore: scartata la coda vocale")
                     vc.conv_append("note", T["interrupted"])
                     interrupt.clear()
@@ -337,6 +346,13 @@ def deliver(text, woke_early=False):     # woke_early: «Claude» già riconosci
         LIVE.update(heard=text, heard_ts=time.time(), outcome="discarded")
         return
     rest, woke = strip_wake(text)
+    if not woke:                       # in una stanza rumorosa le voci di prima si attaccano alla tua: il nome vale anche a inizio di una frase dentro
+        said = re.split(r"(?<=[.!?…])\s+", text.strip())
+        for i in range(1, len(said)):
+            later, found = strip_wake(" ".join(said[i:]))
+            if found:
+                rest, woke = later, True
+                break
     if vc.HOLD.exists():               # «Rifletto»: niente tempo e niente «Claude», si raccoglie fino a «Invia»
         if follow.SELECTION.match(rest.strip()) or follow.COPIED.match(rest.strip()) or not held and follow.SEND.match(rest.strip()):        # «traduci» è un comando: si esegue subito
             return send(rest.strip(), True)
@@ -345,6 +361,8 @@ def deliver(text, woke_early=False):     # woke_early: «Claude» già riconosci
             log(f"IN ATTESA ({len(held)}): {rest[:120]}")
             LIVE.update(heard=" ".join(held), heard_ts=time.time(), outcome="held", held=len(held))
         return
+    if follow.answers(rest.strip()):    # la risposta a «In che lingua?» non ha bisogno del nome
+        woke = True
     in_window = time.time() < window_until
     woke = woke or woke_early           # la trascrizione intera a volte perde o storpia il nome
     if not (woke or in_window):
@@ -385,11 +403,18 @@ def send(rest, woke, typed_by_hand=False):
     global window_until
     if woke:                           # la finestra si prolunga SOLO con la parola di attivazione (o dopo che Claude parla): il rumore di fondo non la tiene aperta
         window_until = time.time() + C["conversation_window_s"]
-    private, rest, meant = router.understand(rest)
+    vc.conv_append("user", rest)       # subito nella cronologia: si vede che ho capito, anche se rispondo dopo
+    LIVE["thinking"] = True
+    try:
+        private, rest, meant = router.understand(rest)
+    finally:
+        LIVE["thinking"] = False
     router.LOCAL_ONLY.set(private)          # regola senza eccezioni: non va a Claude né a un'altra IA
     woke = woke or private
     said = follow.command(rest) if woke else None
-    if said is None and meant and woke:     # detto con parole sue: il modello ha capito quale comando è
+    target = vc.fixed_target()
+    direct = bool(target) and not private and not router.addressed(rest)     # «Fisso»: va lì, salvo che tu dica a chi
+    if said is None and meant and woke and not direct:     # detto con parole sue: il modello ha capito quale comando è
         said = follow.command(meant)
     if private and said is None:
         found = router.rules(rest)
@@ -397,29 +422,36 @@ def send(rest, woke, typed_by_hand=False):
         said = T["r_no_claude"] if said is None else said
     if said is not None:
         log(f"CANALE: {rest[:100]} -> {said}")
-        vc.conv_append("user", rest)
         if said:
             vc.enqueue_speech(said, dedupe_s=0)
         return
-    done = router.handle(rest) if woke and (not typed_by_hand or router.addressed(rest)) else None       # comando al computer: fatto qui, non va a nessuna IA
+    if direct:
+        done = "" if router.type_at(target, rest) else T["fixed_gone"]
+    else:
+        done = router.handle(rest) if woke and (not typed_by_hand or router.addressed(rest)) else None       # comando al computer: fatto qui, non va a nessuna IA
     if done is not None:
         log(f"COMANDO: {rest[:100]} -> {done or 'fatto'}")
         LIVE.update(heard=rest, heard_ts=time.time(), outcome="sent")
-        vc.conv_append("user", rest)
         if done:
             vc.enqueue_speech(done, dedupe_s=0)
         return
     typed = to_web = False
-    if web.wants() and not router.for_claude(rest):   # stai guardando il browser e una scheda è accesa: va alla chat della pagina
+    if not direct and web.wants() and not router.for_claude(rest):   # stai guardando il browser e una scheda è accesa: va alla chat della pagina
         web.send(rest)
         typed = to_web = True
         log(f"AL BROWSER: {rest[:100]}")
-    elif web.needs_link() and not router.for_claude(rest):             # pagina di un'IA non ancora collegata: la collego e la frase la aspetta
+    elif not direct and web.needs_link() and not router.for_claude(rest):             # pagina di un'IA non ancora collegata: la collego e la frase la aspetta
         if web.link():
             vc.enqueue_speech(T["web_linking"], dedupe_s=0)
         web.send(rest)
         typed = to_web = True
         log(f"COLLEGO IL BROWSER: {rest[:100]}")
+    if not typed and vc.own_claude():     # il mio Claude, sempre acceso: nessuna chat da cercare (anche le frasi di seguito, senza nome)
+        try:
+            agent.ask(rest, typed_by_hand)
+            typed = True
+        except Exception as e:
+            log(f"ERRORE Claude interno: {e!r} -> passo alle chat")
     if not typed and C.get("type_into_focus", True) and woke:       # solo con «Claude»: un messaggio digitato conta come TUO, il rumore di fondo no
         try:
             if not typer.focused_chat_is_listening():  # chat col focus senza ascolto attivo: la sveglio digitando
@@ -444,7 +476,6 @@ def send(rest, woke, typed_by_hand=False):
         f.write(json.dumps({"ts": time.time(), "text": rest, "woke": woke}, ensure_ascii=False) + "\n")
     log(f"INVIATO: {rest[:160]}")
     LIVE.update(heard=rest, heard_ts=time.time(), outcome="sent")
-    vc.conv_append("user", rest)
     if C.get("ack_phrases") and not speaking.is_set():     # «ricevuto» immediato: non sembra che il programma non reagisca
         global ack_n
         ack_n += 1
@@ -456,7 +487,7 @@ def send(rest, woke, typed_by_hand=False):
 def transcribe(pcm, strict=True):
     audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
     segs, _ = whisper.transcribe(
-        audio, language=C["language"], beam_size=1, condition_on_previous_text=False,
+        audio, language=C["language"], beam_size=5, condition_on_previous_text=False,
         vad_filter=False, initial_prompt=vc.cfg()["prompt_hint"],
     )
     keep, dropped = [], []
@@ -489,6 +520,18 @@ def watch_shift():
             if alone and not used and time.time() - since < 0.5:
                 vc.SEND.touch()
             since = 0.0
+
+
+# le frasi si eseguono una alla volta, fuori dall'ascolto: capire può richiedere mezzo minuto (modello che si carica) e intanto
+# la finestra deve restare viva e il microfono aperto
+orders = concurrent.futures.ThreadPoolExecutor(1)
+
+
+def carry_out(text, early):
+    try:
+        deliver(text, early)
+    except Exception as e:  # noqa: BLE001 — un errore in una frase non deve sparire in silenzio
+        log(f"ERRORE frase: {e!r}")
 
 
 def listen_loop():
@@ -534,6 +577,16 @@ def listen_loop():
                     flush_held()
                 if vc.TYPED.exists():
                     flush_typed()
+            if vc.MUTE.exists():               # microfono spento: ciò che arriva si butta (la casella di testo resta)
+                if in_speech or roll or pre:
+                    buf, in_speech, silence, speech_chunks, checked = [], False, 0, 0, False
+                    LIVE.update(valid=False, checked=False, in_speech=False); vad.reset(); pre.clear(); roll.clear()
+                LIVE["level"] = 0.0
+                if n_live % 6:
+                    continue
+                LIVE["in_speech"] = False
+                write_live()
+                continue
             if not speaking.is_set():
                 roll.clear()
             elif spk_mode and (not in_speech or not interrupt.is_set()):
@@ -626,7 +679,7 @@ def listen_loop():
                             log(f"ERRORE trascrizione: {e!r}")
                             text = ""
                         log(f"HEARD ({time.time()-t0:.1f}s, {dur:.1f}s audio): {text}")
-                        deliver(text, early)
+                        orders.submit(carry_out, text, early)
                         if LIVE.get("valid"):
                             LIVE["voice_ts"] = time.time()     # se riprendi dopo una pausa breve, non ti parlo sopra
                         set_status("listening")
@@ -634,6 +687,29 @@ def listen_loop():
                     buf, in_speech, silence, speech_chunks = [], False, 0, 0
                     checked = False; LIVE.update(valid=False, checked=False)
                     vad.reset(); pre.clear()
+
+
+def prepare(limit=120):
+    """Prima di mettermi in ascolto carico tutto ciò che serve: «In ascolto» vuol dire che puoi parlare e rispondo subito."""
+    try:
+        if T["kokoro_voices"] and (vc.HOME / "models" / "kokoro-v1.0.onnx").exists():
+            get_engine({"engine": "kokoro", "voice": T["kokoro_voices"][0][0]})     # il cambio voce da menu è subito pronto
+        if vc.own_claude():
+            agent.prepare()
+        if not (vc.cfg()["router"] and router.available()):
+            return
+        began = time.time()
+        while time.time() - began < limit and not stop_flag.is_set():
+            set_status("loading")                                                  # la finestra vede che sono vivo
+            router.start()
+            if router.request([{"role": "user", "content": "ok"}], 1, timeout=3) is not None:
+                router.understand("che ore sono")                                  # la prima comprensione è la più lenta
+                log(f"Modello locale pronto in {time.time() - began:.0f} s")
+                return
+            time.sleep(1)
+        log("Modello locale non pronto: ascolto lo stesso")
+    except Exception as e:  # noqa: BLE001 — meglio ascoltare senza un pezzo che non partire
+        log(f"ERRORE preparazione: {e!r}")
 
 
 if __name__ == "__main__":
@@ -653,8 +729,7 @@ if __name__ == "__main__":
             router.start()             # carica subito il modello piccolo, se installato
     except OSError as e:
         log(f"Ponte web non avviato: {e!r}")
-    if T["kokoro_voices"] and (vc.HOME / "models" / "kokoro-v1.0.onnx").exists():   # precarico Kokoro in sottofondo: il cambio voce da menu è subito pronto
-        threading.Thread(target=lambda: get_engine({"engine": "kokoro", "voice": T["kokoro_voices"][0][0]}), daemon=True).start()
+    prepare()
     try:
         while not stop_flag.is_set():
             listen_loop()

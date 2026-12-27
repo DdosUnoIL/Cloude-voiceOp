@@ -19,6 +19,8 @@ Comando di controllo (sotto: `VOICE <comando>`):
 
 ## Attivare (dichiara ogni passo)
 
+**Claude del programma** (`own_claude`, di base acceso): le frasi vanno a un Claude che Voice Operator tiene in sottofondo (`src/agent.py`), e le risposte si leggono da lì. Non servono `claim` né Monitor (passi 2-4): basta il passo 1. Per tornare all'aggancio delle chat: `"own_claude": false` in `config.json`.
+
 0. **Prima installazione** (`VOICE status` risponde `NOT INSTALLED`): spiega che l'installatore procura Python se manca, crea l'ambiente e scarica circa 2-3 GB di pacchetti e modelli, chiedi conferma, poi esegui `powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/install.ps1"` in background (apre una finestra con ciò che manca; il log è `%LOCALAPPDATA%\VoiceOperator\install.log`).
 1. `VOICE status`. Se spento: `VOICE start`, poi ricontrolla finché dice `listening` (il primo avvio richiede 20-50 secondi).
 2. `VOICE claim`: l'hook PreToolUse registra l'id di QUESTA sessione e il comando lo stampa. Più chat possono agganciarsi; le non agganciate restano mute.

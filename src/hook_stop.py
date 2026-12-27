@@ -77,6 +77,8 @@ def spoken_block(text):
 
 
 def main():
+    if voice_common.own_claude() or os.environ.get("VOICE_OPERATOR_AGENT"):
+        return          # la voce la fa il Claude del programma: le chat restano mute
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")   # stdin di Windows non è UTF-8 per default: l'emoji 🔊 si rovinerebbe
     except ValueError:
